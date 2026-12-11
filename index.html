@@ -5,90 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Order Screen</title>
   <link rel="stylesheet" href="square-ui.css" />
-</head>
-<body>
-  <div class="layout">
-    <div class="left-column">
-      <section class="panel">
-        <h1>Items</h1>
-        <div id="foodGrid" class="items-grid"></div>
-
-        <h3 class="section-heading">Drinks</h3>
-        <div id="drinksGrid" class="items-grid"></div>
-      </section>
-
-      <div id="cashSection" class="panel cash-section">
-        <div class="cash-header">
-          <span class="cash-label">Pay by Cash (Toggle Coins + 1 Round-Up)</span>
-          <span id="tenderedSummary" class="tendered-summary">Tendered: $0.00</span>
-        </div>
-        <div id="cashGrid" class="cash-grid"></div>
-        <div class="tender-action">
-          <button id="tenderCashBtn" class="tender-btn" type="button" disabled>Tender cash</button>
-        </div>
-      </div>
-    </div>
-
-    <section class="panel order-panel">
-      <h2>Current Order</h2>
-      <ul id="orderList" class="order-list"></ul>
-      <div class="total-row">
-        <span>Total</span>
-        <span id="orderTotal">$0.00</span>
-      </div>
-      <div class="actions">
-        <button id="clearBtn" class="secondary-btn" type="button">Clear</button>
-        <button id="tapCardBtn" class="primary-btn" type="button">Tap Card</button>
-      </div>
-      <div id="statusMsg" class="status"></div>
-    </section>
-  </div>
-
-  <!-- Custom Donation Keypad Modal -->
-  <div id="donationModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="donationModalTitle">
-    <div class="modal-card">
-      <h2 id="donationModalTitle" class="modal-title">Donation Amount</h2>
-      <div id="keypadDisplay" class="keypad-display">$0.00</div>
-      <div id="donationError" class="input-error"></div>
-
-      <div id="keypadGrid" class="keypad-grid">
-        <button type="button" class="key-btn" data-digit="1">1</button>
-        <button type="button" class="key-btn" data-digit="2">2</button>
-        <button type="button" class="key-btn" data-digit="3">3</button>
-        <button type="button" class="key-btn" data-digit="4">4</button>
-        <button type="button" class="key-btn" data-digit="5">5</button>
-        <button type="button" class="key-btn" data-digit="6">6</button>
-        <button type="button" class="key-btn" data-digit="7">7</button>
-        <button type="button" class="key-btn" data-digit="8">8</button>
-        <button type="button" class="key-btn" data-digit="9">9</button>
-        <button type="button" class="key-btn key-utility" data-action="clear">Clear</button>
-        <button type="button" class="key-btn" data-digit="0">0</button>
-        <button type="button" class="key-btn key-utility" data-action="backspace">⌫</button>
-      </div>
-
-      <div class="modal-actions">
-        <button id="cancelDonationBtn" class="secondary-btn" type="button">Cancel</button>
-        <button id="addDonationBtn" class="primary-btn" type="button">Add Donation</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Cash Change Popup Modal -->
-  <div id="changeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-card">
-      <h2 id="modalTitle" class="modal-title">Change Due</h2>
-      <div id="changeAmount" class="change-amount">$0.00</div>
-      <div id="modalBreakdown" class="modal-breakdown"></div>
-      <div class="modal-actions">
-        <button id="keepChangeBtn" class="secondary-btn" type="button">Keep the Change</button>
-        <button id="completeCashBtn" class="primary-btn" type="button">Done (Clear)</button>
-      </div>
-    </div>
-  </div>
-
   <script>
-  
-    const FOOD_ITEMS = [
+const FOOD_ITEMS = [
       { id: "sausage", name: "Sausage", priceCents: 350 },
       { id: "sausage-and-onion", name: "Sausage and Onion", priceCents: 350 },
       { id: "onion-in-bread", name: "Onion in Bread", priceCents: 200 },
@@ -114,29 +32,10 @@
     let selectedRoundUpId = null;
     let donationCentsBuffer = 0;
 
-    const foodGrid = document.getElementById("foodGrid");
-    const drinksGrid = document.getElementById("drinksGrid");
-    const orderList = document.getElementById("orderList");
-    const orderTotal = document.getElementById("orderTotal");
-    const clearBtn = document.getElementById("clearBtn");
-    const tapCardBtn = document.getElementById("tapCardBtn");
-    const cashGrid = document.getElementById("cashGrid");
-    const tenderedSummary = document.getElementById("tenderedSummary");
-    const tenderCashBtn = document.getElementById("tenderCashBtn");
-    const statusMsg = document.getElementById("statusMsg");
-
-    const donationModal = document.getElementById("donationModal");
-    const keypadDisplay = document.getElementById("keypadDisplay");
-    const keypadGrid = document.getElementById("keypadGrid");
-    const donationError = document.getElementById("donationError");
-    const cancelDonationBtn = document.getElementById("cancelDonationBtn");
-    const addDonationBtn = document.getElementById("addDonationBtn");
-
-    const changeModal = document.getElementById("changeModal");
-    const changeAmount = document.getElementById("changeAmount");
-    const modalBreakdown = document.getElementById("modalBreakdown");
-    const keepChangeBtn = document.getElementById("keepChangeBtn");
-    const completeCashBtn = document.getElementById("completeCashBtn");
+    let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
+    let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
+    let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
+    let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
 
     function formatMoney(cents) {
       return `$${(cents / 100).toFixed(2)}`;
@@ -404,6 +303,29 @@
       }
     }
 
+    document.addEventListener("DOMContentLoaded", () => {
+      foodGrid = document.getElementById("foodGrid");
+      drinksGrid = document.getElementById("drinksGrid");
+      orderList = document.getElementById("orderList");
+      orderTotal = document.getElementById("orderTotal");
+      clearBtn = document.getElementById("clearBtn");
+      tapCardBtn = document.getElementById("tapCardBtn");
+      cashGrid = document.getElementById("cashGrid");
+      tenderedSummary = document.getElementById("tenderedSummary");
+      tenderCashBtn = document.getElementById("tenderCashBtn");
+      statusMsg = document.getElementById("statusMsg");
+      donationModal = document.getElementById("donationModal");
+      keypadDisplay = document.getElementById("keypadDisplay");
+      keypadGrid = document.getElementById("keypadGrid");
+      donationError = document.getElementById("donationError");
+      cancelDonationBtn = document.getElementById("cancelDonationBtn");
+      addDonationBtn = document.getElementById("addDonationBtn");
+      changeModal = document.getElementById("changeModal");
+      changeAmount = document.getElementById("changeAmount");
+      modalBreakdown = document.getElementById("modalBreakdown");
+      keepChangeBtn = document.getElementById("keepChangeBtn");
+      completeCashBtn = document.getElementById("completeCashBtn");
+
     orderList.addEventListener("click", (e) => {
       const btn = e.target.closest(".qty-btn");
       if (!btn) return;
@@ -517,8 +439,88 @@
     renderItems();
     renderOrder();
     handleSquareCallback();
-	
-		
+    });
   </script>
+</head>
+<body>
+  <div class="layout">
+    <div class="left-column">
+      <section class="panel">
+        <h1>Items</h1>
+        <div id="foodGrid" class="items-grid"></div>
+
+        <h3 class="section-heading">Drinks</h3>
+        <div id="drinksGrid" class="items-grid"></div>
+      </section>
+
+      <div id="cashSection" class="panel cash-section">
+        <div class="cash-header">
+          <span class="cash-label">Pay by Cash (Toggle Coins + 1 Round-Up)</span>
+          <span id="tenderedSummary" class="tendered-summary">Tendered: $0.00</span>
+        </div>
+        <div id="cashGrid" class="cash-grid"></div>
+        <div class="tender-action">
+          <button id="tenderCashBtn" class="tender-btn" type="button" disabled>Tender cash</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="panel order-panel">
+      <h2>Current Order</h2>
+      <ul id="orderList" class="order-list"></ul>
+      <div class="total-row">
+        <span>Total</span>
+        <span id="orderTotal">$0.00</span>
+      </div>
+      <div class="actions">
+        <button id="clearBtn" class="secondary-btn" type="button">Clear</button>
+        <button id="tapCardBtn" class="primary-btn" type="button">Tap Card</button>
+      </div>
+      <div id="statusMsg" class="status"></div>
+    </section>
+  </div>
+
+  <!-- Custom Donation Keypad Modal -->
+  <div id="donationModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="donationModalTitle">
+    <div class="modal-card">
+      <h2 id="donationModalTitle" class="modal-title">Donation Amount</h2>
+      <div id="keypadDisplay" class="keypad-display">$0.00</div>
+      <div id="donationError" class="input-error"></div>
+
+      <div id="keypadGrid" class="keypad-grid">
+        <button type="button" class="key-btn" data-digit="1">1</button>
+        <button type="button" class="key-btn" data-digit="2">2</button>
+        <button type="button" class="key-btn" data-digit="3">3</button>
+        <button type="button" class="key-btn" data-digit="4">4</button>
+        <button type="button" class="key-btn" data-digit="5">5</button>
+        <button type="button" class="key-btn" data-digit="6">6</button>
+        <button type="button" class="key-btn" data-digit="7">7</button>
+        <button type="button" class="key-btn" data-digit="8">8</button>
+        <button type="button" class="key-btn" data-digit="9">9</button>
+        <button type="button" class="key-btn key-utility" data-action="clear">Clear</button>
+        <button type="button" class="key-btn" data-digit="0">0</button>
+        <button type="button" class="key-btn key-utility" data-action="backspace">⌫</button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="cancelDonationBtn" class="secondary-btn" type="button">Cancel</button>
+        <button id="addDonationBtn" class="primary-btn" type="button">Add Donation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cash Change Popup Modal -->
+  <div id="changeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h2 id="modalTitle" class="modal-title">Change Due</h2>
+      <div id="changeAmount" class="change-amount">$0.00</div>
+      <div id="modalBreakdown" class="modal-breakdown"></div>
+      <div class="modal-actions">
+        <button id="keepChangeBtn" class="secondary-btn" type="button">Keep the Change</button>
+        <button id="completeCashBtn" class="primary-btn" type="button">Done (Clear)</button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
