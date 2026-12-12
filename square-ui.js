@@ -343,8 +343,8 @@ function roundUpToStep(cents, stepCents) {
       handleTapCardClick({
         getTotalCents,
         onStatus: (msg) => {
-          //statusMsg.textContent = 
-		  console.log(msg);
+          //statusMsg.textContent = msg;
+		  window.close();
         }
       });
     });
