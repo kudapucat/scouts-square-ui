@@ -212,25 +212,28 @@ function roundUpToStep(cents, stepCents) {
       renderOrder();
     }
 
-    function finalizeCashSale({ keptChange }) {
-      const snapshot = pendingCashTx;
-      const changeLabel = changeAmount.textContent;
-      resetOrderState();
-      statusMsg.textContent = keptChange
-        ? `Cash tendered (Kept the change: ${changeLabel}).`
-        : `Cash tendered (Change given: ${changeLabel}).`;
+function finalizeCashSale({ keptChange }) {
+  const snapshot = pendingCashTx;
+  const changeLabel = changeAmount.textContent;
+  resetOrderState();
+  statusMsg.textContent = keptChange
+    ? `Cash tendered (Kept the change: ${changeLabel}).`
+    : `Cash tendered (Change given: ${changeLabel}).`;
 
-      if (snapshot && window.SquareDB?.logCashSale) {
-        window.SquareDB.logCashSale({
-          totalCents: snapshot.totalCents,
-          tenderedCents: snapshot.tenderedCents,
-          changeCents: snapshot.changeCents,
-          currencyCode: "AUD",
-          items: snapshot.items,
-          status: "COMPLETED"
-        });
-      }
-    }
+  if (snapshot && window.SquareDB?.logCashSale) {
+    const loggedTotalCents = keptChange ? snapshot.tenderedCents : snapshot.totalCents;
+    const loggedChangeCents = keptChange ? 0 : snapshot.changeCents;
+
+    window.SquareDB.logCashSale({
+      totalCents: loggedTotalCents,
+      tenderedCents: snapshot.tenderedCents,
+      changeCents: loggedChangeCents,
+      currencyCode: "AUD",
+      items: snapshot.items,
+      status: "COMPLETED"
+    });
+  }
+}
 
     function renderItemGrid(container, items) {
       container.innerHTML = "";
