@@ -20,6 +20,7 @@ const cart = new Map();
 const selectedCoins = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
+let pendingCashTx = null;
 
 let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
@@ -36,6 +37,20 @@ function getTotalCents() {
 		totalCents += entry.priceCents * entry.qty;
 	}
 	return totalCents;
+}
+
+function getOrderItemsSnapshot() {
+	const items = [];
+	for (const entry of cart.values()) {
+		items.push({
+			id: entry.id,
+			name: entry.name,
+			price_cents: entry.priceCents,
+			qty: entry.qty,
+			line_total_cents: entry.priceCents * entry.qty
+		});
+	}
+	return items;
 }
 
 function roundUpToStep(cents, stepCents) {
@@ -172,6 +187,12 @@ function roundUpToStep(cents, stepCents) {
 
     function openChangeModal(totalCents, tenderedCents) {
       const changeCents = Math.max(0, tenderedCents - totalCents);
+      pendingCashTx = {
+        totalCents,
+        tenderedCents,
+        changeCents,
+        items: getOrderItemsSnapshot()
+      };
       changeAmount.textContent = formatMoney(changeCents);
       modalBreakdown.textContent =
         `Total: ${formatMoney(totalCents)} • Tendered: ${formatMoney(tenderedCents)}`;
@@ -186,8 +207,29 @@ function roundUpToStep(cents, stepCents) {
       cart.clear();
       selectedCoins.clear();
       selectedRoundUpId = null;
+      pendingCashTx = null;
       closeChangeModal();
       renderOrder();
+    }
+
+    function finalizeCashSale({ keptChange }) {
+      const snapshot = pendingCashTx;
+      const changeLabel = changeAmount.textContent;
+      resetOrderState();
+      statusMsg.textContent = keptChange
+        ? `Cash tendered (Kept the change: ${changeLabel}).`
+        : `Cash tendered (Change given: ${changeLabel}).`;
+
+      if (snapshot && window.SquareDB?.logCashSale) {
+        window.SquareDB.logCashSale({
+          totalCents: snapshot.totalCents,
+          tenderedCents: snapshot.tenderedCents,
+          changeCents: snapshot.changeCents,
+          currencyCode: "AUD",
+          items: snapshot.items,
+          status: "COMPLETED"
+        });
+      }
     }
 
     function renderItemGrid(container, items) {
@@ -340,18 +382,24 @@ function roundUpToStep(cents, stepCents) {
     });
 
     tapCardBtn.addEventListener("click", () => {
+      const totalCents = getTotalCents();
+      const items = getOrderItemsSnapshot();
+
       const result = handleTapCardClick({
         getTotalCents,
         onStatus: (msg) => {
           //statusMsg.textContent = msg;
-		  
         }
       });
-	  
-	  if(result.ok === true)
-	  {
-		  window.close();
-	  }
+
+      if (result?.ok === true) {
+        window.SquareDB?.savePendingCardTransaction({
+          totalCents,
+          currencyCode: "AUD",
+          items
+        });
+        window.close();
+      }
     });
 
     tenderCashBtn.addEventListener("click", () => {
@@ -363,15 +411,11 @@ function roundUpToStep(cents, stepCents) {
     });
 
     keepChangeBtn.addEventListener("click", () => {
-      const keptChange = changeAmount.textContent;
-      resetOrderState();
-      statusMsg.textContent = `Cash tendered (Kept the change: ${keptChange}).`;
+      finalizeCashSale({ keptChange: true });
     });
 
     completeCashBtn.addEventListener("click", () => {
-      const paidChange = changeAmount.textContent;
-      resetOrderState();
-      statusMsg.textContent = `Cash tendered (Change given: ${paidChange}).`;
+      finalizeCashSale({ keptChange: false });
     });
 
     changeModal.addEventListener("click", (e) => {
@@ -383,7 +427,28 @@ function roundUpToStep(cents, stepCents) {
     renderItems();
     renderOrder();
     handleSquareCallback({
-      onApproved: () => {
+      onApproved: (callbackData) => {
+        const pending = window.SquareDB?.getPendingCardTransaction?.();
+        const totalCents =
+          pending?.totalCents ??
+          (Number.isInteger(callbackData?.totalCents) ? callbackData.totalCents : getTotalCents());
+        const squareTransactionId =
+          callbackData?.transactionId ||
+          callbackData?.square_transaction_id ||
+          callbackData?.clientTransactionId ||
+          null;
+
+        if (window.SquareDB?.logCardSale) {
+          window.SquareDB.logCardSale({
+            totalCents,
+            currencyCode: pending?.currencyCode || "AUD",
+            squareTransactionId,
+            items: pending?.items || getOrderItemsSnapshot(),
+            status: "APPROVED"
+          });
+        }
+
+        window.SquareDB?.clearPendingCardTransaction?.();
         resetOrderState();
       },
       onStatus: (msg) => {
