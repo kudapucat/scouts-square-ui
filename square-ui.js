@@ -1,3 +1,5 @@
+import { handleSquareCallback, handleTapCardClick } from "./square_tx.js";
+
 const FOOD_ITEMS = [
     { id: "sausage", name: "Sausage", priceCents: 350 },
     { id: "sausage-and-onion", name: "Sausage and Onion", priceCents: 350 },
@@ -13,11 +15,6 @@ const DRINK_ITEMS = [
 ];
 
 const MAX_DONATION_CENTS = 999999; // Up to $9,999.99
-
-// Square Point of Sale API configuration
-const SQUARE_CLIENT_ID = "sq0idp-b_fdYViQoAU3PcLvoBxcqA";
-const SQUARE_CALLBACK_URL = "https://ipad-square-ui.hamish-6a3.workers.dev/";
-const CURRENCY_CODE = "AUD";
 
 const cart = new Map();
 const selectedCoins = new Set();
@@ -258,43 +255,6 @@ function roundUpToStep(cents, stepCents) {
       renderCashButtons(totalCents);
     }
 
-    function buildSquarePaymentUrl(totalCents) {
-		const payload = {
-			client_id: SQUARE_CLIENT_ID,
-			version: "1.3",
-			amount_money: {
-			  amount: totalCents,
-			  currency_code: CURRENCY_CODE
-			},
-			callback_url: SQUARE_CALLBACK_URL,
-			"options":{
-				supported_tender_types: ["CREDIT_CARD"]
-			}
-		};
-
-      return `square-commerce-v1://payment/create?data=${encodeURIComponent(JSON.stringify(payload))}`;
-    }
-
-    function handleSquareCallback() {
-      const params = new URLSearchParams(window.location.search);
-      const rawData = params.get("data");
-      if (!rawData) return;
-
-      try {
-        const result = JSON.parse(rawData);
-        if (result.status === "ok") {
-          resetOrderState();
-          statusMsg.textContent = `Card payment approved (${result.transaction_id || "completed"}).`;
-        } else {
-          statusMsg.textContent = `Card payment not completed (${result.error_code || result.status || "cancelled"}).`;
-        }
-      } catch {
-        statusMsg.textContent = "Received response from Square.";
-      } finally {
-        window.history.replaceState({}, document.title, SQUARE_CALLBACK_URL);
-      }
-    }
-
     document.addEventListener("DOMContentLoaded", () => {
       foodGrid 			= document.getElementById("foodGrid");
       drinksGrid 		= document.getElementById("drinksGrid");
@@ -380,26 +340,12 @@ function roundUpToStep(cents, stepCents) {
     });
 
     tapCardBtn.addEventListener("click", () => {
-	  const totalCents = getTotalCents();
-	  if (totalCents === 0) {
-		statusMsg.textContent = "Add at least one item before tapping card.";
-		return;
-	  }
-	  if (!SQUARE_CLIENT_ID || SQUARE_CLIENT_ID === "YOUR_SQUARE_APPLICATION_ID") {
-		statusMsg.textContent = "Set your Square Application ID first to launch Square POS.";
-		return;
-	  }
-
-	  const squareUrl = buildSquarePaymentUrl(totalCents);
-	  const rawData = new URL(squareUrl).searchParams.get("data");
-	  const parsed = rawData ? JSON.parse(rawData) : {};
-
-	  statusMsg.textContent =
-		`${rawData}`;
-	  console.log("Square POS URL:", squareUrl);
-	  console.log("Square POS payload:", parsed);
-
-	  window.location.href = squareUrl;
+      handleTapCardClick({
+        getTotalCents,
+        onStatus: (msg) => {
+          statusMsg.textContent = msg;
+        }
+      });
     });
 
     tenderCashBtn.addEventListener("click", () => {
@@ -430,5 +376,12 @@ function roundUpToStep(cents, stepCents) {
 
     renderItems();
     renderOrder();
-    handleSquareCallback();
+    handleSquareCallback({
+      onApproved: () => {
+        resetOrderState();
+      },
+      onStatus: (msg) => {
+        statusMsg.textContent = msg;
+      }
+    });
     });

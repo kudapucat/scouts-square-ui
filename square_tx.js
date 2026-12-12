@@ -46,6 +46,15 @@ export function startSquareCardPayment(totalCents) {
   };
 }
 
+export function handleTapCardClick({ getTotalCents, onStatus }) {
+  const totalCents = typeof getTotalCents === "function" ? getTotalCents() : 0;
+  const result = startSquareCardPayment(totalCents);
+  if (typeof onStatus === "function") {
+    onStatus(result.message);
+  }
+  return result;
+}
+
 export function handleSquareCallback({ onApproved, onStatus } = {}) {
   const params = new URLSearchParams(window.location.search);
   const rawData = params.get("data");
