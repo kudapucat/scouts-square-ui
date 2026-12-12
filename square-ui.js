@@ -340,13 +340,18 @@ function roundUpToStep(cents, stepCents) {
     });
 
     tapCardBtn.addEventListener("click", () => {
-      handleTapCardClick({
+      const result = handleTapCardClick({
         getTotalCents,
         onStatus: (msg) => {
           //statusMsg.textContent = msg;
-		  window.close();
+		  
         }
       });
+	  
+	  if(result.ok === true)
+	  {
+		  window.close();
+	  }
     });
 
     tenderCashBtn.addEventListener("click", () => {
