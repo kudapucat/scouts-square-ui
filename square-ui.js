@@ -1,4 +1,4 @@
-import { handleSquareCallback, handleTapCardClick } from "./square_tx.js";
+import { handleSquareCallback, handleTapCardClick } from "./square-tx.js";
 
 const FOOD_ITEMS = [
     { id: "sausage", name: "Sausage", priceCents: 350 },
