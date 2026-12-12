@@ -6,4 +6,10 @@
     "directory": ".",
     "binding": "ASSETS"
   }
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "528ba561-704b-4f81-af22-fe88c8e8df9f"
+    }
+  ],
 }
