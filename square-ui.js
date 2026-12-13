@@ -387,7 +387,8 @@ function finalizeCashSale({ keptChange }) {
     tapCardBtn.addEventListener("click", () => {
       const totalCents = getTotalCents();
       const items = getOrderItemsSnapshot();
-
+	  const isDebug = new URLSearchParams(window.location.search).has("debug");
+	  
       const result = handleTapCardClick({
         getTotalCents,
         onStatus: (msg) => {
@@ -401,7 +402,9 @@ function finalizeCashSale({ keptChange }) {
           currencyCode: "AUD",
           items
         });
-        window.close();
+        if (!isDebug) {
+          window.close();
+        }
       }
     });
 
