@@ -1,4 +1,6 @@
 import { handleSquareCallback, handleTapCardClick } from "./square-tx.js";
+import { getFallbackLocalDateYMD, initExpenses, isValidYMD } from "./square-expenses.js";
+import { initReports } from "./square-reports.js";
 
 const FOOD_ITEMS = [
   { id: "sausage", name: "Sausage", priceCents: 350 },
@@ -14,97 +16,20 @@ const DRINK_ITEMS = [
   { id: "water", name: "Water", priceCents: 200 }
 ];
 
-const EXPENSE_ITEMS = [
-  { id: "expense-sausages", name: "Sausages" },
-  { id: "expense-drinks-30-pk", name: "Drinks 30 pk" },
-  { id: "expense-drinks-24-pk", name: "Drinks 24 pk" },
-  { id: "expense-serviettes", name: "Serviettes" },
-  { id: "expense-foil-trays", name: "Foil trays" },
-  { id: "expense-garbage-bags", name: "Garbage bags" }
-];
-
-const PROTECTED_PIN = "1234";
-const PIN_LENGTH = 4;
-const PROTECTED_PANELS = new Set(["panelExpenses", "panelReports"]);
 const MAX_DONATION_CENTS = 999999;
-const MAX_EXPENSE_CENTS = 999999;
 
 const cart = new Map();
 const selectedCoins = new Set();
-const unlockedPanels = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
-let expenseCentsBuffer = 0;
-let latestDbEventDate = null;
 let pendingCashTx = null;
-let pinBuffer = "";
-let pendingProtectedTab = null;
 
-let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
+let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
-let reportEventDate, reportRadioInputs, reportStatus, reportTableWrap;
-let expenseEventDate, expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
-let expensePinModal, expensePinDisplay, expensePinKeypadGrid, expensePinError, cancelExpensePinBtn, unlockExpensePinBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
 let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
-
-function getFallbackLocalDateYMD() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Australia/Melbourne",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(new Date());
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
-  return `${year}-${month}-${day}`;
-}
-
-function isValidYMD(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
-    return false;
-  }
-  const [year, month, day] = value.trim().split("-").map(Number);
-  const check = new Date(Date.UTC(year, month - 1, day));
-  return (
-    check.getUTCFullYear() === year &&
-    check.getUTCMonth() === month - 1 &&
-    check.getUTCDate() === day
-  );
-}
-
-async function syncExpenseDateFromDatabase(forceRefresh = false) {
-  if (!expenseEventDate) return;
-  if (!latestDbEventDate || forceRefresh) {
-    const dbDate = await window.SquareDB?.getLatestEventDate?.();
-    if (isValidYMD(dbDate)) {
-      latestDbEventDate = dbDate;
-    }
-  }
-  expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
-}
-
-async function populateReportEventDates() {
-  if (!reportEventDate) return;
-  const previousValue = reportEventDate.value;
-  const dates = (await window.SquareDB?.getEventDates?.()) || [];
-  const validDates = dates.filter(isValidYMD);
-
-  reportEventDate.innerHTML = `<option value="">All dates</option>`;
-  for (const dateStr of validDates) {
-    const opt = document.createElement("option");
-    opt.value = dateStr;
-    opt.textContent = dateStr;
-    reportEventDate.appendChild(opt);
-  }
-
-  if (previousValue && validDates.includes(previousValue)) {
-    reportEventDate.value = previousValue;
-  } else {
-    reportEventDate.value = "";
-  }
-}
+let expensesApi = null;
+let reportsApi = null;
 
 function formatMoney(cents) {
   const sign = cents < 0 ? "-" : "";
@@ -119,53 +44,9 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-function getSelectedReportType() {
-  const checked = Array.from(reportRadioInputs || []).find((r) => r.checked);
-  return checked?.value === "totals" ? "totals" : "items";
-}
-
-function renderReportRows(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) {
-    reportTableWrap.innerHTML = `<p class="status">No matching rows found.</p>`;
-    return;
-  }
-
-  const columns = Object.keys(rows[0]);
-  const thead = `<thead><tr>${columns.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}</tr></thead>`;
-  const tbody = `<tbody>${rows
-    .map(
-      (row) =>
-        `<tr>${columns.map((col) => `<td>${escapeHtml(row[col])}</td>`).join("")}</tr>`
-    )
-    .join("")}</tbody>`;
-
-  reportTableWrap.innerHTML = `<table class="report-table">${thead}${tbody}</table>`;
-}
-
-async function loadSelectedReport() {
-  const reportType = getSelectedReportType();
-  const selectedDate = reportEventDate?.value?.trim() || "";
-  const dateLabel = selectedDate ? ` for ${selectedDate}` : " (All dates)";
-
-  reportStatus.textContent = `Loading ${reportType === "totals" ? "Totals" : "Items"} report${dateLabel}...`;
-  reportTableWrap.innerHTML = "";
-
-  try {
-    const params = new URLSearchParams({ type: reportType });
-    if (selectedDate) {
-      params.set("event_date", selectedDate);
-    }
-    const response = await fetch(`/api/reports?${params.toString()}`);
-    const data = await response.json();
-    if (!response.ok || !data?.ok) {
-      reportStatus.textContent = data?.error || "Failed to load report.";
-      return;
-    }
-
-    reportStatus.textContent = `${reportType === "totals" ? "Totals" : "Items"} report${dateLabel} (${data.rows.length} row${data.rows.length === 1 ? "" : "s"})`;
-    renderReportRows(data.rows);
-  } catch {
-    reportStatus.textContent = "Network error loading report.";
+function setStatus(message) {
+  if (statusMsg) {
+    statusMsg.textContent = message;
   }
 }
 
@@ -176,9 +57,13 @@ function hasExpenseCartItems() {
   return false;
 }
 
+function getExpenseCents() {
+  return expensesApi?.getExpenseCentsBuffer?.() ?? 0;
+}
+
 function getTotalCents() {
   if (hasExpenseCartItems()) {
-    return -Math.abs(expenseCentsBuffer);
+    return -Math.abs(getExpenseCents());
   }
   let totalCents = 0;
   for (const entry of cart.values()) {
@@ -189,7 +74,7 @@ function getTotalCents() {
 
 function getOrderItemsSnapshot() {
   const isExpense = hasExpenseCartItems();
-  const negativeTotalCents = -Math.abs(expenseCentsBuffer);
+  const negativeTotalCents = -Math.abs(getExpenseCents());
   const items = [];
   let firstExpenseAssigned = false;
 
@@ -314,7 +199,7 @@ function renderCashButtons(totalCents) {
       } else {
         selectedCoins.add(opt.id);
       }
-      statusMsg.textContent = "";
+      setStatus("");
       renderCashButtons(getTotalCents());
     });
     cashGrid.appendChild(btn);
@@ -325,35 +210,6 @@ function renderCashButtons(totalCents) {
 
 function renderKeypadDisplay() {
   keypadDisplay.textContent = formatMoney(donationCentsBuffer);
-}
-
-function renderExpenseKeypadDisplay() {
-  expenseKeypadDisplay.textContent = formatMoney(-expenseCentsBuffer);
-}
-
-function renderPinDisplay() {
-  if (!pinBuffer) {
-    expensePinDisplay.textContent = "••••";
-    return;
-  }
-  const masked = "•".repeat(pinBuffer.length);
-  const remaining = "·".repeat(Math.max(0, PIN_LENGTH - pinBuffer.length));
-  expensePinDisplay.textContent = `${masked}${remaining}`;
-}
-
-function openPinModal(targetTab) {
-  pendingProtectedTab = targetTab;
-  pinBuffer = "";
-  expensePinError.textContent = "";
-  renderPinDisplay();
-  expensePinModal.classList.add("open");
-}
-
-function closePinModal() {
-  expensePinModal.classList.remove("open");
-  pendingProtectedTab = null;
-  pinBuffer = "";
-  expensePinError.textContent = "";
 }
 
 function clearSaleItemsFromCart() {
@@ -370,47 +226,6 @@ function clearExpenseItemsFromCart() {
       cart.delete(key);
     }
   }
-}
-
-function renderExpenseItems() {
-  expenseItemsGrid.innerHTML = "";
-  for (const item of EXPENSE_ITEMS) {
-    const existing = cart.get(item.id);
-    const qty = existing ? existing.qty : 0;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `item-btn${qty > 0 ? " donation-btn" : ""}`;
-    btn.innerHTML = qty > 0
-      ? `<span>${item.name}</span><span class="donation-tag">In order: ${qty}</span>`
-      : `<span>${item.name}</span><span class="price">Tap to add</span>`;
-    btn.addEventListener("click", () => {
-      clearSaleItemsFromCart();
-      const current = cart.get(item.id);
-      cart.set(item.id, {
-        id: item.id,
-        name: item.name,
-        priceCents: 0,
-        qty: current ? current.qty + 1 : 1,
-        isExpense: true
-      });
-      expenseError.textContent = "";
-      statusMsg.textContent = "";
-      renderExpenseItems();
-      renderOrder();
-    });
-    expenseItemsGrid.appendChild(btn);
-  }
-}
-
-function resetExpenseState() {
-  clearExpenseItemsFromCart();
-  expenseCentsBuffer = 0;
-  expenseError.textContent = "";
-  if (expenseEventDate) {
-    expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
-  }
-  renderExpenseItems();
-  renderExpenseKeypadDisplay();
 }
 
 function openDonationModal() {
@@ -435,7 +250,7 @@ function addCustomDonation(cents) {
     qty: existing ? existing.qty + 1 : 1,
     isExpense: false
   });
-  statusMsg.textContent = "";
+  setStatus("");
   renderOrder();
 }
 
@@ -461,37 +276,54 @@ function resetOrderState() {
   cart.clear();
   selectedCoins.clear();
   selectedRoundUpId = null;
-  expenseCentsBuffer = 0;
   pendingCashTx = null;
   closeChangeModal();
-  if (expenseEventDate) {
-    expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
-  }
-  renderExpenseItems();
-  renderExpenseKeypadDisplay();
+  expensesApi?.setExpenseCentsBuffer?.(0);
+  expensesApi?.renderExpenseItems?.();
+  expensesApi?.renderExpenseKeypadDisplay?.();
   renderOrder();
 }
 
-function finalizeCashSale({ keptChange }) {
+async function finalizeCashSale({ keptChange }) {
   const snapshot = pendingCashTx;
   const changeLabel = changeAmount.textContent;
   resetOrderState();
-  statusMsg.textContent = keptChange
-    ? `Cash tendered (Kept the change: ${changeLabel}).`
-    : `Cash tendered (Change given: ${changeLabel}).`;
+  setStatus(
+    keptChange
+      ? `Cash tendered (Kept the change: ${changeLabel} logged as donation).`
+      : `Cash tendered (Change given: ${changeLabel}).`
+  );
 
   if (snapshot && window.SquareDB?.logCashSale) {
-    const loggedTotalCents = keptChange ? snapshot.tenderedCents : snapshot.totalCents;
-    const loggedChangeCents = keptChange ? 0 : snapshot.changeCents;
+    const loggedChangeCents = snapshot.changeCents;
 
-    window.SquareDB.logCashSale({
-      totalCents: loggedTotalCents,
+    await window.SquareDB.logCashSale({
+      totalCents: snapshot.totalCents,
       tenderedCents: snapshot.tenderedCents,
       changeCents: loggedChangeCents,
       currencyCode: "AUD",
       items: snapshot.items,
       status: "COMPLETED"
     });
+
+    if (keptChange && loggedChangeCents > 0) {
+      await window.SquareDB.logCashSale({
+        totalCents: loggedChangeCents,
+        tenderedCents: loggedChangeCents,
+        changeCents: 0,
+        currencyCode: "AUD",
+        items: [
+          {
+            id: "donation",
+            name: "Donation",
+            price_cents: loggedChangeCents,
+            qty: 1,
+            line_total_cents: loggedChangeCents
+          }
+        ],
+        status: "COMPLETED"
+      });
+    }
   }
 }
 
@@ -511,10 +343,10 @@ function renderItemGrid(container, items) {
         return;
       }
       clearExpenseItemsFromCart();
-      renderExpenseItems();
+      expensesApi?.renderExpenseItems?.();
       const existing = cart.get(item.id);
       cart.set(item.id, { ...item, qty: existing ? existing.qty + 1 : 1, isExpense: false });
-      statusMsg.textContent = "";
+      setStatus("");
       renderOrder();
     });
     container.appendChild(btn);
@@ -540,7 +372,7 @@ function renderOrder() {
   }
 
   const isExpense = hasExpenseCartItems();
-  const negativeTotalCents = -Math.abs(expenseCentsBuffer);
+  const negativeTotalCents = -Math.abs(getExpenseCents());
   let firstExpenseAssigned = false;
 
   for (const entry of cart.values()) {
@@ -593,13 +425,8 @@ function initTabs() {
 
   function activateTab(selectedTab) {
     const targetId = selectedTab.dataset.tabTarget;
-    for (const panelId of unlockedPanels) {
-      if (panelId !== targetId) {
-        unlockedPanels.delete(panelId);
-      }
-    }
     if (targetId !== "panelExpenses" && hasExpenseCartItems()) {
-      resetExpenseState();
+      expensesApi?.resetExpenseState?.();
       renderOrder();
     }
     for (const tab of tabs) {
@@ -610,78 +437,28 @@ function initTabs() {
     for (const panel of panels) {
       panel.hidden = panel.id !== targetId;
     }
+    reportsApi?.onTabActivated?.(targetId);
     if (targetId === "panelExpenses") {
-      syncExpenseDateFromDatabase(true);
-    } else if (targetId === "panelReports") {
-      populateReportEventDates().then(() => loadSelectedReport());
+      expensesApi?.syncExpenseDateFromDatabase?.(true);
     }
   }
 
   for (const tab of tabs) {
     tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
     tab.addEventListener("click", () => {
-      const targetId = tab.dataset.tabTarget;
-      if (PROTECTED_PANELS.has(targetId) && !unlockedPanels.has(targetId)) {
-        openPinModal(tab);
+      if (reportsApi?.handleTabSelectionAttempt?.(tab) === false) {
         return;
       }
       activateTab(tab);
     });
   }
 
-  function submitPin() {
-    if (pinBuffer.length !== PIN_LENGTH) {
-      expensePinError.textContent = `Enter a ${PIN_LENGTH}-digit PIN.`;
-      return;
-    }
-    if (pinBuffer !== PROTECTED_PIN) {
-      pinBuffer = "";
-      renderPinDisplay();
-      expensePinError.textContent = "Incorrect PIN. Try again.";
-      return;
-    }
-    const tabToOpen = pendingProtectedTab;
-    if (tabToOpen?.dataset.tabTarget) {
-      unlockedPanels.add(tabToOpen.dataset.tabTarget);
-    }
-    closePinModal();
-    if (tabToOpen) {
-      activateTab(tabToOpen);
-    }
-  }
-
-  expensePinKeypadGrid.addEventListener("click", (e) => {
-    const btn = e.target.closest(".key-btn");
-    if (!btn) return;
-    expensePinError.textContent = "";
-
-    if (btn.dataset.digit !== undefined) {
-      if (pinBuffer.length >= PIN_LENGTH) return;
-      pinBuffer += btn.dataset.digit;
-      renderPinDisplay();
-    } else if (btn.dataset.action === "backspace") {
-      pinBuffer = pinBuffer.slice(0, -1);
-      renderPinDisplay();
-    } else if (btn.dataset.action === "clear") {
-      pinBuffer = "";
-      renderPinDisplay();
-    }
-  });
-
-  cancelExpensePinBtn.addEventListener("click", closePinModal);
-  unlockExpensePinBtn.addEventListener("click", submitPin);
-
-  expensePinModal.addEventListener("click", (e) => {
-    if (e.target === expensePinModal) {
-      closePinModal();
-    }
-  });
+  return activateTab;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   foodGrid              = document.getElementById("foodGrid");
   drinksGrid            = document.getElementById("drinksGrid");
-  expenseItemsGrid      = document.getElementById("expenseItemsGrid");
   orderList             = document.getElementById("orderList");
   orderTotal            = document.getElementById("orderTotal");
   clearBtn              = document.getElementById("clearBtn");
@@ -690,22 +467,6 @@ document.addEventListener("DOMContentLoaded", () => {
   tenderedSummary       = document.getElementById("tenderedSummary");
   tenderCashBtn         = document.getElementById("tenderCashBtn");
   statusMsg             = document.getElementById("statusMsg");
-  reportEventDate       = document.getElementById("reportEventDate");
-  reportRadioInputs     = document.querySelectorAll('input[name="reportType"]');
-  reportStatus          = document.getElementById("reportStatus");
-  reportTableWrap       = document.getElementById("reportTableWrap");
-  expenseEventDate      = document.getElementById("expenseEventDate");
-  expenseKeypadDisplay  = document.getElementById("expenseKeypadDisplay");
-  expenseKeypadGrid     = document.getElementById("expenseKeypadGrid");
-  expenseError          = document.getElementById("expenseError");
-  clearExpenseBtn       = document.getElementById("clearExpenseBtn");
-  recordExpenseBtn      = document.getElementById("recordExpenseBtn");
-  expensePinModal       = document.getElementById("expensePinModal");
-  expensePinDisplay     = document.getElementById("expensePinDisplay");
-  expensePinKeypadGrid  = document.getElementById("expensePinKeypadGrid");
-  expensePinError       = document.getElementById("expensePinError");
-  cancelExpensePinBtn   = document.getElementById("cancelExpensePinBtn");
-  unlockExpensePinBtn   = document.getElementById("unlockExpensePinBtn");
   donationModal         = document.getElementById("donationModal");
   keypadDisplay         = document.getElementById("keypadDisplay");
   keypadGrid            = document.getElementById("keypadGrid");
@@ -718,94 +479,45 @@ document.addEventListener("DOMContentLoaded", () => {
   keepChangeBtn         = document.getElementById("keepChangeBtn");
   completeCashBtn       = document.getElementById("completeCashBtn");
 
-  initTabs();
+  const activateTab = initTabs();
 
-  reportEventDate.addEventListener("change", () => {
-    loadSelectedReport();
+  reportsApi = initReports({
+    els: {
+      reportEventDate: document.getElementById("reportEventDate"),
+      reportRadioInputs: document.querySelectorAll('input[name="reportType"]'),
+      reportStatus: document.getElementById("reportStatus"),
+      reportTableWrap: document.getElementById("reportTableWrap"),
+      expensePinModal: document.getElementById("expensePinModal"),
+      expensePinDisplay: document.getElementById("expensePinDisplay"),
+      expensePinKeypadGrid: document.getElementById("expensePinKeypadGrid"),
+      expensePinError: document.getElementById("expensePinError"),
+      cancelExpensePinBtn: document.getElementById("cancelExpensePinBtn"),
+      unlockExpensePinBtn: document.getElementById("unlockExpensePinBtn"),
+    },
+    isValidYMD,
+    escapeHtml,
+    onPanelActivated: activateTab,
   });
 
-  for (const radio of reportRadioInputs) {
-    radio.addEventListener("change", () => {
-      if (radio.checked) {
-        loadSelectedReport();
-      }
-    });
-  }
-
-  expenseEventDate.addEventListener("change", () => {
-    expenseError.textContent = "";
-    if (!expenseEventDate.value) {
-      expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
-    }
-  });
-
-  expenseKeypadGrid.addEventListener("click", (e) => {
-    const btn = e.target.closest(".key-btn");
-    if (!btn) return;
-    expenseError.textContent = "";
-
-    if (btn.dataset.digit !== undefined) {
-      const digit = Number(btn.dataset.digit);
-      const nextCents = expenseCentsBuffer * 10 + digit;
-      if (nextCents > MAX_EXPENSE_CENTS) {
-        expenseError.textContent = `Maximum amount is ${formatMoney(-MAX_EXPENSE_CENTS)}.`;
-        return;
-      }
-      expenseCentsBuffer = nextCents;
-      renderExpenseKeypadDisplay();
-      renderOrder();
-    } else if (btn.dataset.action === "backspace") {
-      expenseCentsBuffer = Math.floor(expenseCentsBuffer / 10);
-      renderExpenseKeypadDisplay();
-      renderOrder();
-    } else if (btn.dataset.action === "clear") {
-      expenseCentsBuffer = 0;
-      renderExpenseKeypadDisplay();
-      renderOrder();
-    }
-  });
-
-  clearExpenseBtn.addEventListener("click", () => {
-    resetExpenseState();
-    renderOrder();
-    statusMsg.textContent = "Expense cleared.";
-  });
-
-  recordExpenseBtn.addEventListener("click", async () => {
-    if (!hasExpenseCartItems()) {
-      expenseError.textContent = "Select at least one expense item.";
-      return;
-    }
-    if (expenseCentsBuffer <= 0) {
-      expenseError.textContent = "Enter a cost above $0.00.";
-      return;
-    }
-    const chosenDate = expenseEventDate?.value?.trim() || "";
-    if (!isValidYMD(chosenDate)) {
-      expenseError.textContent = "Select a valid event date.";
-      return;
-    }
-
-    const negativeTotalCents = -Math.abs(expenseCentsBuffer);
-    const items = getOrderItemsSnapshot();
-    const summary = items.map((i) => `${i.name} x${i.qty}`).join(", ");
-
-    if (window.SquareDB?.logExpense) {
-      await window.SquareDB.logExpense({
-        totalCents: negativeTotalCents,
-        currencyCode: "AUD",
-        items,
-        status: "COMPLETED",
-        eventDate: chosenDate
-      });
-    }
-
-    if (!latestDbEventDate || chosenDate > latestDbEventDate) {
-      latestDbEventDate = chosenDate;
-    }
-
-    resetOrderState();
-    statusMsg.textContent = `Expense recorded for ${chosenDate} (${summary}: ${formatMoney(negativeTotalCents)}).`;
+  expensesApi = initExpenses({
+    els: {
+      expenseItemsGrid: document.getElementById("expenseItemsGrid"),
+      expenseEventDate: document.getElementById("expenseEventDate"),
+      expenseKeypadDisplay: document.getElementById("expenseKeypadDisplay"),
+      expenseKeypadGrid: document.getElementById("expenseKeypadGrid"),
+      expenseError: document.getElementById("expenseError"),
+      clearExpenseBtn: document.getElementById("clearExpenseBtn"),
+      recordExpenseBtn: document.getElementById("recordExpenseBtn"),
+    },
+    cart,
+    formatMoney,
+    clearSaleItemsFromCart,
+    clearExpenseItemsFromCart,
+    hasExpenseCartItems,
+    getOrderItemsSnapshot,
+    renderOrder,
+    resetOrderState,
+    setStatus,
   });
 
   orderList.addEventListener("click", (e) => {
@@ -821,7 +533,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (item.qty <= 0) cart.delete(item.id);
     }
     if (item.isExpense) {
-      renderExpenseItems();
+      expensesApi?.renderExpenseItems?.();
     }
     renderOrder();
   });
@@ -869,7 +581,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   clearBtn.addEventListener("click", () => {
     resetOrderState();
-    statusMsg.textContent = "Order cleared.";
+    setStatus("Order cleared.");
   });
 
   tapCardBtn.addEventListener("click", () => {
@@ -918,10 +630,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  if (!expenseEventDate?.value && document.getElementById("expenseEventDate")) {
+    document.getElementById("expenseEventDate").value = getFallbackLocalDateYMD();
+  }
+
   renderItems();
-  renderExpenseItems();
-  renderExpenseKeypadDisplay();
-  syncExpenseDateFromDatabase(true);
+  expensesApi.renderExpenseItems();
+  expensesApi.renderExpenseKeypadDisplay();
+  expensesApi.syncExpenseDateFromDatabase(true);
   renderOrder();
   handleSquareCallback({
     onApproved: (callbackData) => {
@@ -972,7 +688,7 @@ document.addEventListener("DOMContentLoaded", () => {
       resetOrderState();
     },
     onStatus: (msg) => {
-      statusMsg.textContent = msg;
+      setStatus(msg);
     }
   });
 });
