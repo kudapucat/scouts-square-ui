@@ -1,4 +1,3 @@
- 
 import { handleSquareCallback, handleTapCardClick } from "./square-tx.js";
 
 const FOOD_ITEMS = [
@@ -25,6 +24,8 @@ const EXPENSE_ITEMS = [
   { id: "expense-garbage-bags", name: "Garbage bags" }
 ];
 
+const EXPENSE_PIN = "1234";
+const PIN_LENGTH = 4;
 const MAX_DONATION_CENTS = 999999;
 const MAX_EXPENSE_CENTS = 999999;
 
@@ -34,10 +35,14 @@ let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
 let expenseCentsBuffer = 0;
 let pendingCashTx = null;
+let expensesUnlocked = false;
+let expensePinBuffer = "";
+let pendingExpenseTab = null;
 
 let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
 let expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
+let expensePinModal, expensePinDisplay, expensePinKeypadGrid, expensePinError, cancelExpensePinBtn, unlockExpensePinBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
 let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
 
@@ -206,6 +211,31 @@ function renderKeypadDisplay() {
 
 function renderExpenseKeypadDisplay() {
   expenseKeypadDisplay.textContent = formatMoney(-expenseCentsBuffer);
+}
+
+function renderExpensePinDisplay() {
+  if (!expensePinBuffer) {
+    expensePinDisplay.textContent = "••••";
+    return;
+  }
+  const masked = "•".repeat(expensePinBuffer.length);
+  const remaining = "·".repeat(Math.max(0, PIN_LENGTH - expensePinBuffer.length));
+  expensePinDisplay.textContent = `${masked}${remaining}`;
+}
+
+function openExpensePinModal(targetTab) {
+  pendingExpenseTab = targetTab;
+  expensePinBuffer = "";
+  expensePinError.textContent = "";
+  renderExpensePinDisplay();
+  expensePinModal.classList.add("open");
+}
+
+function closeExpensePinModal() {
+  expensePinModal.classList.remove("open");
+  pendingExpenseTab = null;
+  expensePinBuffer = "";
+  expensePinError.textContent = "";
 }
 
 function clearSaleItemsFromCart() {
@@ -451,38 +481,96 @@ function initTabs() {
 
   for (const tab of tabs) {
     tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
-    tab.addEventListener("click", () => activateTab(tab));
+    tab.addEventListener("click", () => {
+      if (tab.dataset.tabTarget === "panelExpenses" && !expensesUnlocked) {
+        openExpensePinModal(tab);
+        return;
+      }
+      activateTab(tab);
+    });
   }
+
+  function submitExpensePin() {
+    if (expensePinBuffer.length !== PIN_LENGTH) {
+      expensePinError.textContent = `Enter a ${PIN_LENGTH}-digit PIN.`;
+      return;
+    }
+    if (expensePinBuffer !== EXPENSE_PIN) {
+      expensePinBuffer = "";
+      renderExpensePinDisplay();
+      expensePinError.textContent = "Incorrect PIN. Try again.";
+      return;
+    }
+    const tabToOpen = pendingExpenseTab;
+    expensesUnlocked = true;
+    closeExpensePinModal();
+    if (tabToOpen) {
+      activateTab(tabToOpen);
+    }
+  }
+
+  expensePinKeypadGrid.addEventListener("click", (e) => {
+    const btn = e.target.closest(".key-btn");
+    if (!btn) return;
+    expensePinError.textContent = "";
+
+    if (btn.dataset.digit !== undefined) {
+      if (expensePinBuffer.length >= PIN_LENGTH) return;
+      expensePinBuffer += btn.dataset.digit;
+      renderExpensePinDisplay();
+    } else if (btn.dataset.action === "backspace") {
+      expensePinBuffer = expensePinBuffer.slice(0, -1);
+      renderExpensePinDisplay();
+    } else if (btn.dataset.action === "clear") {
+      expensePinBuffer = "";
+      renderExpensePinDisplay();
+    }
+  });
+
+  cancelExpensePinBtn.addEventListener("click", closeExpensePinModal);
+  unlockExpensePinBtn.addEventListener("click", submitExpensePin);
+
+  expensePinModal.addEventListener("click", (e) => {
+    if (e.target === expensePinModal) {
+      closeExpensePinModal();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  foodGrid             = document.getElementById("foodGrid");
-  drinksGrid           = document.getElementById("drinksGrid");
-  expenseItemsGrid     = document.getElementById("expenseItemsGrid");
-  orderList            = document.getElementById("orderList");
-  orderTotal           = document.getElementById("orderTotal");
-  clearBtn             = document.getElementById("clearBtn");
-  tapCardBtn           = document.getElementById("tapCardBtn");
-  cashGrid             = document.getElementById("cashGrid");
-  tenderedSummary      = document.getElementById("tenderedSummary");
-  tenderCashBtn        = document.getElementById("tenderCashBtn");
-  statusMsg            = document.getElementById("statusMsg");
-  expenseKeypadDisplay = document.getElementById("expenseKeypadDisplay");
-  expenseKeypadGrid    = document.getElementById("expenseKeypadGrid");
-  expenseError         = document.getElementById("expenseError");
-  clearExpenseBtn      = document.getElementById("clearExpenseBtn");
-  recordExpenseBtn     = document.getElementById("recordExpenseBtn");
-  donationModal        = document.getElementById("donationModal");
-  keypadDisplay        = document.getElementById("keypadDisplay");
-  keypadGrid           = document.getElementById("keypadGrid");
-  donationError        = document.getElementById("donationError");
-  cancelDonationBtn    = document.getElementById("cancelDonationBtn");
-  addDonationBtn       = document.getElementById("addDonationBtn");
-  changeModal          = document.getElementById("changeModal");
-  changeAmount         = document.getElementById("changeAmount");
-  modalBreakdown       = document.getElementById("modalBreakdown");
-  keepChangeBtn        = document.getElementById("keepChangeBtn");
-  completeCashBtn      = document.getElementById("completeCashBtn");
+  foodGrid              = document.getElementById("foodGrid");
+  drinksGrid            = document.getElementById("drinksGrid");
+  expenseItemsGrid      = document.getElementById("expenseItemsGrid");
+  orderList             = document.getElementById("orderList");
+  orderTotal            = document.getElementById("orderTotal");
+  clearBtn              = document.getElementById("clearBtn");
+  tapCardBtn            = document.getElementById("tapCardBtn");
+  cashGrid              = document.getElementById("cashGrid");
+  tenderedSummary       = document.getElementById("tenderedSummary");
+  tenderCashBtn         = document.getElementById("tenderCashBtn");
+  statusMsg             = document.getElementById("statusMsg");
+  expenseKeypadDisplay  = document.getElementById("expenseKeypadDisplay");
+  expenseKeypadGrid     = document.getElementById("expenseKeypadGrid");
+  expenseError          = document.getElementById("expenseError");
+  clearExpenseBtn       = document.getElementById("clearExpenseBtn");
+  recordExpenseBtn      = document.getElementById("recordExpenseBtn");
+  expensePinModal       = document.getElementById("expensePinModal");
+  expensePinDisplay     = document.getElementById("expensePinDisplay");
+  expensePinKeypadGrid  = document.getElementById("expensePinKeypadGrid");
+  expensePinError       = document.getElementById("expensePinError");
+  cancelExpensePinBtn   = document.getElementById("cancelExpensePinBtn");
+  unlockExpensePinBtn   = document.getElementById("unlockExpensePinBtn");
+  donationModal         = document.getElementById("donationModal");
+  keypadDisplay         = document.getElementById("keypadDisplay");
+  keypadGrid            = document.getElementById("keypadGrid");
+  donationError         = document.getElementById("donationError");
+  cancelDonationBtn     = document.getElementById("cancelDonationBtn");
+  addDonationBtn        = document.getElementById("addDonationBtn");
+  changeModal           = document.getElementById("changeModal");
+  changeAmount          = document.getElementById("changeAmount");
+  modalBreakdown        = document.getElementById("modalBreakdown");
+  keepChangeBtn         = document.getElementById("keepChangeBtn");
+  completeCashBtn       = document.getElementById("completeCashBtn");
 
   initTabs();
 

@@ -114,6 +114,35 @@
     </section>
   </div>
 
+  <!-- Expenses 4-Digit PIN Keypad Modal -->
+  <div id="expensePinModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expensePinModalTitle">
+    <div class="modal-card">
+      <h2 id="expensePinModalTitle" class="modal-title">Enter 4-Digit PIN</h2>
+      <div id="expensePinDisplay" class="keypad-display">••••</div>
+      <div id="expensePinError" class="input-error"></div>
+
+      <div id="expensePinKeypadGrid" class="keypad-grid">
+        <button type="button" class="key-btn" data-digit="1">1</button>
+        <button type="button" class="key-btn" data-digit="2">2</button>
+        <button type="button" class="key-btn" data-digit="3">3</button>
+        <button type="button" class="key-btn" data-digit="4">4</button>
+        <button type="button" class="key-btn" data-digit="5">5</button>
+        <button type="button" class="key-btn" data-digit="6">6</button>
+        <button type="button" class="key-btn" data-digit="7">7</button>
+        <button type="button" class="key-btn" data-digit="8">8</button>
+        <button type="button" class="key-btn" data-digit="9">9</button>
+        <button type="button" class="key-btn key-utility" data-action="clear">Clear</button>
+        <button type="button" class="key-btn" data-digit="0">0</button>
+        <button type="button" class="key-btn key-utility" data-action="backspace">⌫</button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="cancelExpensePinBtn" class="secondary-btn" type="button">Cancel</button>
+        <button id="unlockExpensePinBtn" class="primary-btn" type="button">Unlock</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Custom Donation Keypad Modal -->
   <div id="donationModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="donationModalTitle">
     <div class="modal-card">
