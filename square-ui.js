@@ -1,3 +1,4 @@
+ 
 import { handleSquareCallback, handleTapCardClick } from "./square-tx.js";
 
 const FOOD_ITEMS = [
@@ -15,12 +16,13 @@ const DRINK_ITEMS = [
 ];
 
 const EXPENSE_ITEMS = [
-  { id: "sausages", name: "Sausages" },
-  { id: "drinks-30-pk", name: "Drinks 30 pk" },
-  { id: "drinks-24-pk", name: "Drinks 24 pk" },
-  { id: "serviettes", name: "Serviettes" },
-  { id: "foil-trays", name: "Foil trays" },
-  { id: "garbage-bags", name: "Garbage bags" }
+  { id: "expense-sausages", name: "Sausages" },
+  { id: "expense-drinks-30-pk", name: "Drinks 30 pk" },
+  { id: "expense-drinks-24-pk", name: "Drinks 24 pk" },
+  { id: "onions", name: "Bag of Onion" },
+  { id: "expense-serviettes", name: "Serviettes" },
+  { id: "expense-foil-trays", name: "Foil trays" },
+  { id: "expense-garbage-bags", name: "Garbage bags" }
 ];
 
 const MAX_DONATION_CENTS = 999999;
@@ -28,7 +30,6 @@ const MAX_EXPENSE_CENTS = 999999;
 
 const cart = new Map();
 const selectedCoins = new Set();
-const selectedExpenseIds = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
 let expenseCentsBuffer = 0;
@@ -45,7 +46,17 @@ function formatMoney(cents) {
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
+function hasExpenseCartItems() {
+  for (const entry of cart.values()) {
+    if (entry.isExpense) return true;
+  }
+  return false;
+}
+
 function getTotalCents() {
+  if (hasExpenseCartItems()) {
+    return -Math.abs(expenseCentsBuffer);
+  }
   let totalCents = 0;
   for (const entry of cart.values()) {
     totalCents += entry.priceCents * entry.qty;
@@ -54,31 +65,35 @@ function getTotalCents() {
 }
 
 function getOrderItemsSnapshot() {
+  const isExpense = hasExpenseCartItems();
+  const negativeTotalCents = -Math.abs(expenseCentsBuffer);
   const items = [];
+  let firstExpenseAssigned = false;
+
   for (const entry of cart.values()) {
+    let unitCents = entry.priceCents;
+    let lineCents = entry.priceCents * entry.qty;
+
+    if (isExpense) {
+      if (!firstExpenseAssigned) {
+        lineCents = negativeTotalCents;
+        unitCents = Math.round(negativeTotalCents / Math.max(1, entry.qty));
+        firstExpenseAssigned = true;
+      } else {
+        unitCents = 0;
+        lineCents = 0;
+      }
+    }
+
     items.push({
       id: entry.id,
       name: entry.name,
-      price_cents: entry.priceCents,
+      price_cents: unitCents,
       qty: entry.qty,
-      line_total_cents: entry.priceCents * entry.qty
+      line_total_cents: lineCents
     });
   }
   return items;
-}
-
-function getSelectedExpenseItemsSnapshot(negativeTotalCents) {
-  const names = EXPENSE_ITEMS
-    .filter((item) => selectedExpenseIds.has(item.id))
-    .map((item) => item.name);
-
-  return names.map((name, index) => ({
-    id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-    name,
-    price_cents: index === 0 ? negativeTotalCents : 0,
-    qty: 1,
-    line_total_cents: index === 0 ? negativeTotalCents : 0
-  }));
 }
 
 function roundUpToStep(cents, stepCents) {
@@ -193,30 +208,54 @@ function renderExpenseKeypadDisplay() {
   expenseKeypadDisplay.textContent = formatMoney(-expenseCentsBuffer);
 }
 
+function clearSaleItemsFromCart() {
+  for (const [key, entry] of cart.entries()) {
+    if (!entry.isExpense) {
+      cart.delete(key);
+    }
+  }
+}
+
+function clearExpenseItemsFromCart() {
+  for (const [key, entry] of cart.entries()) {
+    if (entry.isExpense) {
+      cart.delete(key);
+    }
+  }
+}
+
 function renderExpenseItems() {
   expenseItemsGrid.innerHTML = "";
   for (const item of EXPENSE_ITEMS) {
-    const isSelected = selectedExpenseIds.has(item.id);
+    const existing = cart.get(item.id);
+    const qty = existing ? existing.qty : 0;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `cash-btn${isSelected ? " selected" : ""}`;
-    btn.setAttribute("aria-pressed", String(isSelected));
-    btn.innerHTML = `<span>${item.name}</span>`;
+    btn.className = `item-btn${qty > 0 ? " donation-btn" : ""}`;
+    btn.innerHTML = qty > 0
+      ? `<span>${item.name}</span><span class="donation-tag">In order: ${qty}</span>`
+      : `<span>${item.name}</span><span class="price">Tap to add</span>`;
     btn.addEventListener("click", () => {
-      if (selectedExpenseIds.has(item.id)) {
-        selectedExpenseIds.delete(item.id);
-      } else {
-        selectedExpenseIds.add(item.id);
-      }
+      clearSaleItemsFromCart();
+      const current = cart.get(item.id);
+      cart.set(item.id, {
+        id: item.id,
+        name: item.name,
+        priceCents: 0,
+        qty: current ? current.qty + 1 : 1,
+        isExpense: true
+      });
       expenseError.textContent = "";
+      statusMsg.textContent = "";
       renderExpenseItems();
+      renderOrder();
     });
     expenseItemsGrid.appendChild(btn);
   }
 }
 
 function resetExpenseState() {
-  selectedExpenseIds.clear();
+  clearExpenseItemsFromCart();
   expenseCentsBuffer = 0;
   expenseError.textContent = "";
   renderExpenseItems();
@@ -235,13 +274,15 @@ function closeDonationModal() {
 }
 
 function addCustomDonation(cents) {
+  clearExpenseItemsFromCart();
   const entryKey = `donation-${cents}`;
   const existing = cart.get(entryKey);
   cart.set(entryKey, {
     id: entryKey,
     name: "Donation",
     priceCents: cents,
-    qty: existing ? existing.qty + 1 : 1
+    qty: existing ? existing.qty + 1 : 1,
+    isExpense: false
   });
   statusMsg.textContent = "";
   renderOrder();
@@ -269,8 +310,11 @@ function resetOrderState() {
   cart.clear();
   selectedCoins.clear();
   selectedRoundUpId = null;
+  expenseCentsBuffer = 0;
   pendingCashTx = null;
   closeChangeModal();
+  renderExpenseItems();
+  renderExpenseKeypadDisplay();
   renderOrder();
 }
 
@@ -312,8 +356,10 @@ function renderItemGrid(container, items) {
         openDonationModal();
         return;
       }
+      clearExpenseItemsFromCart();
+      renderExpenseItems();
       const existing = cart.get(item.id);
-      cart.set(item.id, { ...item, qty: existing ? existing.qty + 1 : 1 });
+      cart.set(item.id, { ...item, qty: existing ? existing.qty + 1 : 1, isExpense: false });
       statusMsg.textContent = "";
       renderOrder();
     });
@@ -339,8 +385,20 @@ function renderOrder() {
     return;
   }
 
+  const isExpense = hasExpenseCartItems();
+  const negativeTotalCents = -Math.abs(expenseCentsBuffer);
+  let firstExpenseAssigned = false;
+
   for (const entry of cart.values()) {
-    const lineCents = entry.priceCents * entry.qty;
+    let lineCents = entry.priceCents * entry.qty;
+    if (isExpense) {
+      if (!firstExpenseAssigned) {
+        lineCents = negativeTotalCents;
+        firstExpenseAssigned = true;
+      } else {
+        lineCents = 0;
+      }
+    }
 
     const li = document.createElement("li");
     li.className = "order-row";
@@ -442,22 +500,26 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       expenseCentsBuffer = nextCents;
       renderExpenseKeypadDisplay();
+      renderOrder();
     } else if (btn.dataset.action === "backspace") {
       expenseCentsBuffer = Math.floor(expenseCentsBuffer / 10);
       renderExpenseKeypadDisplay();
+      renderOrder();
     } else if (btn.dataset.action === "clear") {
       expenseCentsBuffer = 0;
       renderExpenseKeypadDisplay();
+      renderOrder();
     }
   });
 
   clearExpenseBtn.addEventListener("click", () => {
     resetExpenseState();
+    renderOrder();
     statusMsg.textContent = "Expense cleared.";
   });
 
   recordExpenseBtn.addEventListener("click", () => {
-    if (selectedExpenseIds.size === 0) {
+    if (!hasExpenseCartItems()) {
       expenseError.textContent = "Select at least one expense item.";
       return;
     }
@@ -467,8 +529,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const negativeTotalCents = -Math.abs(expenseCentsBuffer);
-    const items = getSelectedExpenseItemsSnapshot(negativeTotalCents);
-    const labels = items.map((i) => i.name).join(", ");
+    const items = getOrderItemsSnapshot();
+    const summary = items.map((i) => `${i.name} x${i.qty}`).join(", ");
 
     if (window.SquareDB?.logExpense) {
       window.SquareDB.logExpense({
@@ -479,8 +541,8 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
-    resetExpenseState();
-    statusMsg.textContent = `Expense recorded (${labels}: ${formatMoney(negativeTotalCents)}).`;
+    resetOrderState();
+    statusMsg.textContent = `Expense recorded (${summary}: ${formatMoney(negativeTotalCents)}).`;
   });
 
   orderList.addEventListener("click", (e) => {
@@ -494,6 +556,9 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (btn.dataset.action === "dec") {
       item.qty -= 1;
       if (item.qty <= 0) cart.delete(item.id);
+    }
+    if (item.isExpense) {
+      renderExpenseItems();
     }
     renderOrder();
   });
@@ -551,9 +616,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const result = handleTapCardClick({
       getTotalCents,
-      onStatus: (msg) => {
-        //statusMsg.textContent = msg;
-      }
+      onStatus: () => {}
     });
 
     if (result?.ok === true) {
