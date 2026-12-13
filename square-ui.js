@@ -24,7 +24,12 @@ let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
 let pendingCashTx = null;
 
+let historyOrders = [];
+let historyIndex = -1;
+let isOldOrderMode = false;
+
 let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
+let prevOrderBtn, nextOrderBtn, exitHistoryBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
 let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
@@ -48,6 +53,85 @@ function setStatus(message) {
   if (statusMsg) {
     statusMsg.textContent = message;
   }
+}
+
+function parseTransactionItems(tx) {
+  if (!tx?.items_json) return [];
+  try {
+    const parsed = typeof tx.items_json === "string" ? JSON.parse(tx.items_json) : tx.items_json;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function syncOrderActionButtons() {
+  if (clearBtn) clearBtn.disabled = isOldOrderMode;
+  if (tapCardBtn) tapCardBtn.disabled = isOldOrderMode;
+
+  if (prevOrderBtn) {
+    const atOldest = isOldOrderMode && historyIndex >= historyOrders.length - 1;
+    prevOrderBtn.disabled = atOldest;
+  }
+  if (nextOrderBtn) {
+    nextOrderBtn.disabled = !isOldOrderMode;
+  }
+  if (exitHistoryBtn) {
+    exitHistoryBtn.disabled = !isOldOrderMode;
+  }
+}
+
+function exitOldOrderMode({ clearCart = true } = {}) {
+  if (!isOldOrderMode) {
+    syncOrderActionButtons();
+    return;
+  }
+  isOldOrderMode = false;
+  historyIndex = -1;
+  if (clearCart) {
+    cart.clear();
+    selectedCoins.clear();
+    selectedRoundUpId = null;
+    expensesApi?.setExpenseCentsBuffer?.(0);
+    expensesApi?.renderExpenseItems?.();
+    expensesApi?.renderExpenseKeypadDisplay?.();
+  }
+  renderOrder();
+  setStatus("Returned to new order.");
+}
+
+async function showHistoryOrderAt(targetIndex) {
+  if (historyOrders.length === 0) {
+    historyOrders = (await window.SquareDB?.getTransactions?.({ limit: 100 })) || [];
+  }
+
+  if (historyOrders.length === 0) {
+    setStatus("No past orders found.");
+    syncOrderActionButtons();
+    return;
+  }
+
+  if (targetIndex < 0) {
+    exitOldOrderMode({ clearCart: true });
+    return;
+  }
+
+  if (targetIndex >= historyOrders.length) {
+    targetIndex = historyOrders.length - 1;
+  }
+
+  historyIndex = targetIndex;
+  isOldOrderMode = true;
+  renderOrder();
+
+  const tx = historyOrders[historyIndex];
+  const metaParts = [
+    `#${tx.id}`,
+    tx.event_date || "",
+    tx.payment_method || "",
+    tx.status || ""
+  ].filter(Boolean);
+  setStatus(`Viewing past order (${historyIndex + 1} of ${historyOrders.length}): ${metaParts.join(" • ")}`);
 }
 
 function hasExpenseCartItems() {
@@ -155,6 +239,13 @@ function getTenderedCents(options) {
 }
 
 function updateTenderedDisplay(totalCents, options) {
+  if (isOldOrderMode) {
+    tenderedSummary.textContent = "Tendered: $0.00";
+    tenderCashBtn.disabled = true;
+    tenderCashBtn.textContent = "Tender cash";
+    return;
+  }
+
   const tenderedCents = getTenderedCents(options);
   tenderedSummary.textContent = `Tendered: ${formatMoney(tenderedCents)}`;
   tenderCashBtn.disabled = totalCents <= 0 || tenderedCents < totalCents;
@@ -178,7 +269,7 @@ function renderCashButtons(totalCents) {
   }
 
   for (const opt of options) {
-    const isDisabled = opt.requiresOrder && totalCents <= 0;
+    const isDisabled = isOldOrderMode || (opt.requiresOrder && totalCents <= 0);
     const isSelected = !isDisabled && isOptionSelected(opt);
 
     const btn = document.createElement("button");
@@ -192,6 +283,7 @@ function renderCashButtons(totalCents) {
       <span>${formatMoney(opt.cents)}</span>
     `;
     btn.addEventListener("click", () => {
+      if (isOldOrderMode) return;
       if (opt.isRoundUp) {
         selectedRoundUpId = selectedRoundUpId === opt.id ? null : opt.id;
       } else if (selectedCoins.has(opt.id)) {
@@ -277,6 +369,9 @@ function resetOrderState() {
   selectedCoins.clear();
   selectedRoundUpId = null;
   pendingCashTx = null;
+  isOldOrderMode = false;
+  historyIndex = -1;
+  historyOrders = [];
   closeChangeModal();
   expensesApi?.setExpenseCentsBuffer?.(0);
   expensesApi?.renderExpenseItems?.();
@@ -338,6 +433,9 @@ function renderItemGrid(container, items) {
       ? `<span>${item.name}</span><span class="donation-tag">Custom keypad</span>`
       : `<span>${item.name}</span><span class="price">${formatMoney(item.priceCents)}</span>`;
     btn.addEventListener("click", () => {
+      if (isOldOrderMode) {
+        exitOldOrderMode({ clearCart: true });
+      }
       if (isOpenPrice) {
         openDonationModal();
         return;
@@ -358,7 +456,64 @@ function renderItems() {
   renderItemGrid(drinksGrid, DRINK_ITEMS);
 }
 
+function renderOldOrderView() {
+  orderList.innerHTML = "";
+  const tx = historyOrders[historyIndex];
+  if (!tx) {
+    orderList.innerHTML = `<li class="status">Past order unavailable.</li>`;
+    orderTotal.textContent = formatMoney(0);
+    renderCashButtons(0);
+    syncOrderActionButtons();
+    return;
+  }
+
+  const items = parseTransactionItems(tx);
+  const txTotalCents = Number(tx.total_cents) || 0;
+
+  if (items.length === 0) {
+    orderList.innerHTML = `
+      <li class="order-row">
+        <div>
+          <strong>${escapeHtml(tx.payment_method || "Transaction")}</strong>
+          <div class="price">${escapeHtml(tx.status || "")}</div>
+        </div>
+        <div><strong>${formatMoney(txTotalCents)}</strong></div>
+      </li>
+    `;
+  } else {
+    for (const item of items) {
+      const qty = Math.max(1, Number(item.qty) || 1);
+      const lineCents =
+        typeof item.line_total_cents === "number"
+          ? item.line_total_cents
+          : (Number(item.price_cents) || 0) * qty;
+
+      const li = document.createElement("li");
+      li.className = "order-row";
+      li.innerHTML = `
+        <div>
+          <strong>${escapeHtml(item.name || "Item")}</strong>
+          <div class="price">${formatMoney(lineCents)}</div>
+        </div>
+        <div class="qty-controls">
+          <span>x${qty}</span>
+        </div>
+      `;
+      orderList.appendChild(li);
+    }
+  }
+
+  orderTotal.textContent = formatMoney(txTotalCents);
+  renderCashButtons(0);
+  syncOrderActionButtons();
+}
+
 function renderOrder() {
+  if (isOldOrderMode) {
+    renderOldOrderView();
+    return;
+  }
+
   orderList.innerHTML = "";
   const totalCents = getTotalCents();
 
@@ -368,6 +523,7 @@ function renderOrder() {
     orderList.innerHTML = `<li class="status">No items selected yet.</li>`;
     orderTotal.textContent = formatMoney(0);
     renderCashButtons(0);
+    syncOrderActionButtons();
     return;
   }
 
@@ -404,6 +560,7 @@ function renderOrder() {
 
   orderTotal.textContent = formatMoney(totalCents);
   renderCashButtons(totalCents);
+  syncOrderActionButtons();
 }
 
 function resolveCallbackTotalCents(pending, callbackData) {
@@ -463,6 +620,9 @@ document.addEventListener("DOMContentLoaded", () => {
   orderTotal            = document.getElementById("orderTotal");
   clearBtn              = document.getElementById("clearBtn");
   tapCardBtn            = document.getElementById("tapCardBtn");
+  prevOrderBtn          = document.getElementById("prevOrderBtn");
+  nextOrderBtn          = document.getElementById("nextOrderBtn");
+  exitHistoryBtn        = document.getElementById("exitHistoryBtn");
   cashGrid              = document.getElementById("cashGrid");
   tenderedSummary       = document.getElementById("tenderedSummary");
   tenderCashBtn         = document.getElementById("tenderCashBtn");
@@ -520,7 +680,22 @@ document.addEventListener("DOMContentLoaded", () => {
     setStatus,
   });
 
+  prevOrderBtn.addEventListener("click", () => {
+    const nextIdx = isOldOrderMode ? historyIndex + 1 : 0;
+    showHistoryOrderAt(nextIdx);
+  });
+
+  nextOrderBtn.addEventListener("click", () => {
+    if (!isOldOrderMode) return;
+    showHistoryOrderAt(historyIndex - 1);
+  });
+
+  exitHistoryBtn.addEventListener("click", () => {
+    exitOldOrderMode({ clearCart: true });
+  });
+
   orderList.addEventListener("click", (e) => {
+    if (isOldOrderMode) return;
     const btn = e.target.closest(".qty-btn");
     if (!btn) return;
     const item = cart.get(btn.dataset.id);
@@ -580,11 +755,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   clearBtn.addEventListener("click", () => {
+    if (isOldOrderMode) return;
     resetOrderState();
     setStatus("Order cleared.");
   });
 
   tapCardBtn.addEventListener("click", () => {
+    if (isOldOrderMode) return;
     const totalCents = getTotalCents();
     const items = getOrderItemsSnapshot();
     const isDebug = new URLSearchParams(window.location.search).has("debug");
@@ -609,6 +786,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   tenderCashBtn.addEventListener("click", () => {
+    if (isOldOrderMode) return;
     const totalCents = getTotalCents();
     const options = getCashOptions(totalCents);
     const tenderedCents = getTenderedCents(options);
@@ -630,7 +808,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  if (!expenseEventDate?.value && document.getElementById("expenseEventDate")) {
+  if (!document.getElementById("expenseEventDate")?.value && document.getElementById("expenseEventDate")) {
     document.getElementById("expenseEventDate").value = getFallbackLocalDateYMD();
   }
 

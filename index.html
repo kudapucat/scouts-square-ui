@@ -118,9 +118,7 @@
               <h1>Reports</h1>
               <div class="field-row">
                 <label for="reportEventDate" class="field-label">Event Date</label>
-                <select id="reportEventDate" class="select-input">
-                  <option value="">All dates</option>
-                </select>
+                <select id="reportEventDate" class="select-input"></select>
               </div>
 
               <div class="report-radio-group" role="radiogroup" aria-label="Report type">
@@ -152,6 +150,11 @@
       <div class="actions">
         <button id="clearBtn" class="secondary-btn" type="button">Clear</button>
         <button id="tapCardBtn" class="primary-btn" type="button">Tap Card</button>
+      </div>
+      <div class="history-actions" aria-label="Order history navigation">
+        <button id="prevOrderBtn" class="secondary-btn history-btn" type="button" title="Previous (older) order">&lt;</button>
+        <button id="nextOrderBtn" class="secondary-btn history-btn" type="button" title="Next (newer) order">&gt;</button>
+        <button id="exitHistoryBtn" class="secondary-btn history-btn" type="button" title="Return to new order">&gt;|</button>
       </div>
       <div id="statusMsg" class="status"></div>
     </section>

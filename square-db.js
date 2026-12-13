@@ -69,6 +69,21 @@
     }
   }
 
+  async function getTransactions({ limit = 100, eventDate = null } = {}) {
+    try {
+      const params = new URLSearchParams();
+      if (limit) params.set("limit", String(limit));
+      if (eventDate) params.set("event_date", eventDate);
+      const query = params.toString();
+      const response = await fetch(`/api/transactions${query ? `?${query}` : ""}`);
+      if (!response.ok) return [];
+      const data = await response.json().catch(() => null);
+      return Array.isArray(data?.transactions) ? data.transactions : [];
+    } catch {
+      return [];
+    }
+  }
+
   async function logCashSale({
     totalCents,
     tenderedCents,
@@ -160,6 +175,7 @@
     getPendingCardTransaction,
     clearPendingCardTransaction,
     logTransaction,
+    getTransactions,
     logCashSale,
     logCardSale,
     logExpense,

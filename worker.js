@@ -172,6 +172,37 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/transactions" && request.method === "GET") {
+      try {
+        const eventDateFilter = normalizeEventDate(url.searchParams.get("event_date"));
+        const rawLimit = Number.parseInt(url.searchParams.get("limit") || "100", 10);
+        const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 100;
+
+        const sql = eventDateFilter
+          ? `SELECT id, payment_method, status, total_cents, tendered_cents, change_cents, currency_code, square_transaction_id, error_code, items_json, event_date
+             FROM transactions
+             WHERE TRIM(event_date) = ?
+             ORDER BY id DESC
+             LIMIT ?`
+          : `SELECT id, payment_method, status, total_cents, tendered_cents, change_cents, currency_code, square_transaction_id, error_code, items_json, event_date
+             FROM transactions
+             ORDER BY id DESC
+             LIMIT ?`;
+
+        const stmt = eventDateFilter
+          ? env.DB.prepare(sql).bind(eventDateFilter, limit)
+          : env.DB.prepare(sql).bind(limit);
+
+        const result = await stmt.all();
+        return Response.json({
+          ok: true,
+          transactions: result?.results ?? [],
+        });
+      } catch (err) {
+        return Response.json({ ok: false, error: "Failed to load transactions" }, { status: 500 });
+      }
+    }
+
     if (url.pathname === "/api/transactions" && request.method === "POST") {
       try {
         const body = await request.json();

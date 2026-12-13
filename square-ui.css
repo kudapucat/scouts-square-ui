@@ -257,6 +257,17 @@ button.item-btn.donation-btn:active {
   display: flex;
   gap: 0.75rem;
 }
+.history-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.history-btn {
+  flex: 1;
+  min-height: 40px;
+  font-size: 1rem;
+  font-weight: 700;
+}
 .secondary-btn, .primary-btn {
   flex: 1;
   min-height: 48px;
@@ -273,6 +284,10 @@ button.item-btn.donation-btn:active {
 .primary-btn {
   background: #111827;
   color: #ffffff;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .cash-header {
   display: flex;
