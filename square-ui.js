@@ -18,7 +18,6 @@ const EXPENSE_ITEMS = [
   { id: "expense-sausages", name: "Sausages" },
   { id: "expense-drinks-30-pk", name: "Drinks 30 pk" },
   { id: "expense-drinks-24-pk", name: "Drinks 24 pk" },
-  { id: "onions", name: "Bag of Onion" },
   { id: "expense-serviettes", name: "Serviettes" },
   { id: "expense-foil-trays", name: "Foil trays" },
   { id: "expense-garbage-bags", name: "Garbage bags" }
@@ -469,6 +468,13 @@ function initTabs() {
 
   function activateTab(selectedTab) {
     const targetId = selectedTab.dataset.tabTarget;
+    if (targetId !== "panelExpenses") {
+      expensesUnlocked = false;
+      if (hasExpenseCartItems()) {
+        resetExpenseState();
+        renderOrder();
+      }
+    }
     for (const tab of tabs) {
       const isSelected = tab === selectedTab;
       tab.setAttribute("aria-selected", String(isSelected));
