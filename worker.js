@@ -7,7 +7,7 @@ SELECT
     ELSE 'Other'
   END AS entry_type,
   json_extract(item.value, '$.name') AS item_name,
-  SUM(COALESCE(CAST(json_extract(item.value, '$.qty') AS INTEGER), 1)) AS total_qty,
+  SUM(COALESCE(CAST(json_extract(item.value, '$.qty') AS INTEGER), 1)) AS total_qty
 FROM transactions t,
   json_each(t.items_json) AS item
 WHERE t.items_json IS NOT NULL

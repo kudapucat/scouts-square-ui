@@ -23,20 +23,21 @@ const EXPENSE_ITEMS = [
   { id: "expense-garbage-bags", name: "Garbage bags" }
 ];
 
-const EXPENSE_PIN = "1234";
+const PROTECTED_PIN = "1234";
 const PIN_LENGTH = 4;
+const PROTECTED_PANELS = new Set(["panelExpenses", "panelReports"]);
 const MAX_DONATION_CENTS = 999999;
 const MAX_EXPENSE_CENTS = 999999;
 
 const cart = new Map();
 const selectedCoins = new Set();
+const unlockedPanels = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
 let expenseCentsBuffer = 0;
 let pendingCashTx = null;
-let expensesUnlocked = false;
-let expensePinBuffer = "";
-let pendingExpenseTab = null;
+let pinBuffer = "";
+let pendingProtectedTab = null;
 
 let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
@@ -264,28 +265,28 @@ function renderExpenseKeypadDisplay() {
   expenseKeypadDisplay.textContent = formatMoney(-expenseCentsBuffer);
 }
 
-function renderExpensePinDisplay() {
-  if (!expensePinBuffer) {
+function renderPinDisplay() {
+  if (!pinBuffer) {
     expensePinDisplay.textContent = "••••";
     return;
   }
-  const masked = "•".repeat(expensePinBuffer.length);
-  const remaining = "·".repeat(Math.max(0, PIN_LENGTH - expensePinBuffer.length));
+  const masked = "•".repeat(pinBuffer.length);
+  const remaining = "·".repeat(Math.max(0, PIN_LENGTH - pinBuffer.length));
   expensePinDisplay.textContent = `${masked}${remaining}`;
 }
 
-function openExpensePinModal(targetTab) {
-  pendingExpenseTab = targetTab;
-  expensePinBuffer = "";
+function openPinModal(targetTab) {
+  pendingProtectedTab = targetTab;
+  pinBuffer = "";
   expensePinError.textContent = "";
-  renderExpensePinDisplay();
+  renderPinDisplay();
   expensePinModal.classList.add("open");
 }
 
-function closeExpensePinModal() {
+function closePinModal() {
   expensePinModal.classList.remove("open");
-  pendingExpenseTab = null;
-  expensePinBuffer = "";
+  pendingProtectedTab = null;
+  pinBuffer = "";
   expensePinError.textContent = "";
 }
 
@@ -520,12 +521,14 @@ function initTabs() {
 
   function activateTab(selectedTab) {
     const targetId = selectedTab.dataset.tabTarget;
-    if (targetId !== "panelExpenses") {
-      expensesUnlocked = false;
-      if (hasExpenseCartItems()) {
-        resetExpenseState();
-        renderOrder();
+    for (const panelId of unlockedPanels) {
+      if (panelId !== targetId) {
+        unlockedPanels.delete(panelId);
       }
+    }
+    if (targetId !== "panelExpenses" && hasExpenseCartItems()) {
+      resetExpenseState();
+      renderOrder();
     }
     for (const tab of tabs) {
       const isSelected = tab === selectedTab;
@@ -543,28 +546,31 @@ function initTabs() {
   for (const tab of tabs) {
     tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
     tab.addEventListener("click", () => {
-      if (tab.dataset.tabTarget === "panelExpenses" && !expensesUnlocked) {
-        openExpensePinModal(tab);
+      const targetId = tab.dataset.tabTarget;
+      if (PROTECTED_PANELS.has(targetId) && !unlockedPanels.has(targetId)) {
+        openPinModal(tab);
         return;
       }
       activateTab(tab);
     });
   }
 
-  function submitExpensePin() {
-    if (expensePinBuffer.length !== PIN_LENGTH) {
+  function submitPin() {
+    if (pinBuffer.length !== PIN_LENGTH) {
       expensePinError.textContent = `Enter a ${PIN_LENGTH}-digit PIN.`;
       return;
     }
-    if (expensePinBuffer !== EXPENSE_PIN) {
-      expensePinBuffer = "";
-      renderExpensePinDisplay();
+    if (pinBuffer !== PROTECTED_PIN) {
+      pinBuffer = "";
+      renderPinDisplay();
       expensePinError.textContent = "Incorrect PIN. Try again.";
       return;
     }
-    const tabToOpen = pendingExpenseTab;
-    expensesUnlocked = true;
-    closeExpensePinModal();
+    const tabToOpen = pendingProtectedTab;
+    if (tabToOpen?.dataset.tabTarget) {
+      unlockedPanels.add(tabToOpen.dataset.tabTarget);
+    }
+    closePinModal();
     if (tabToOpen) {
       activateTab(tabToOpen);
     }
@@ -576,24 +582,24 @@ function initTabs() {
     expensePinError.textContent = "";
 
     if (btn.dataset.digit !== undefined) {
-      if (expensePinBuffer.length >= PIN_LENGTH) return;
-      expensePinBuffer += btn.dataset.digit;
-      renderExpensePinDisplay();
+      if (pinBuffer.length >= PIN_LENGTH) return;
+      pinBuffer += btn.dataset.digit;
+      renderPinDisplay();
     } else if (btn.dataset.action === "backspace") {
-      expensePinBuffer = expensePinBuffer.slice(0, -1);
-      renderExpensePinDisplay();
+      pinBuffer = pinBuffer.slice(0, -1);
+      renderPinDisplay();
     } else if (btn.dataset.action === "clear") {
-      expensePinBuffer = "";
-      renderExpensePinDisplay();
+      pinBuffer = "";
+      renderPinDisplay();
     }
   });
 
-  cancelExpensePinBtn.addEventListener("click", closeExpensePinModal);
-  unlockExpensePinBtn.addEventListener("click", submitExpensePin);
+  cancelExpensePinBtn.addEventListener("click", closePinModal);
+  unlockExpensePinBtn.addEventListener("click", submitPin);
 
   expensePinModal.addEventListener("click", (e) => {
     if (e.target === expensePinModal) {
-      closeExpensePinModal();
+      closePinModal();
     }
   });
 }
