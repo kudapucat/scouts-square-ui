@@ -58,159 +58,159 @@ function roundUpToStep(cents, stepCents) {
 	return Math.ceil(cents / stepCents) * stepCents;
 }
 
-    function getCashOptions(totalCents) {
-      const fixedCoins = [
-        { id: "coin-050", label: "Coin", cents: 50, requiresOrder: false, isRoundUp: false },
-        { id: "coin-1", label: "Coin", cents: 100, requiresOrder: false, isRoundUp: false },
-        { id: "coin-2", label: "Coin", cents: 200, requiresOrder: false, isRoundUp: false }
-      ];
+function getCashOptions(totalCents) {
+  const fixedCoins = [
+    { id: "coin-050", label: "Coin", cents: 50, requiresOrder: false, isRoundUp: false },
+    { id: "coin-1", label: "Coin", cents: 100, requiresOrder: false, isRoundUp: false },
+    { id: "coin-2", label: "Coin", cents: 200, requiresOrder: false, isRoundUp: false }
+  ];
 
-      if (totalCents <= 0) {
-        return fixedCoins;
-      }
+  if (totalCents <= 0) {
+    return fixedCoins;
+  }
 
-      const rawRoundUps = [
-        { id: "exact", label: "Exact", cents: totalCents, requiresOrder: true, isRoundUp: true },
-        { id: "next-5", label: "Next $5", cents: roundUpToStep(totalCents, 500), requiresOrder: true, isRoundUp: true },
-        { id: "next-10", label: "Next $10", cents: roundUpToStep(totalCents, 1000), requiresOrder: true, isRoundUp: true },
-        { id: "next-20", label: "Next $20", cents: roundUpToStep(totalCents, 2000), requiresOrder: true, isRoundUp: true },
-        { id: "next-50", label: "Next $50", cents: roundUpToStep(totalCents, 5000), requiresOrder: true, isRoundUp: true }
-      ];
+  const rawRoundUps = [
+    { id: "exact", label: "Exact", cents: totalCents, requiresOrder: true, isRoundUp: true },
+    { id: "next-5", label: "Next $5", cents: roundUpToStep(totalCents, 500), requiresOrder: true, isRoundUp: true },
+    { id: "next-10", label: "Next $10", cents: roundUpToStep(totalCents, 1000), requiresOrder: true, isRoundUp: true },
+    { id: "next-20", label: "Next $20", cents: roundUpToStep(totalCents, 2000), requiresOrder: true, isRoundUp: true },
+    { id: "next-50", label: "Next $50", cents: roundUpToStep(totalCents, 5000), requiresOrder: true, isRoundUp: true }
+  ];
 
-      const seenAmounts = new Set();
-      const uniqueRoundUps = [];
-      for (const opt of rawRoundUps) {
-        if (!seenAmounts.has(opt.cents)) {
-          seenAmounts.add(opt.cents);
-          uniqueRoundUps.push(opt);
-        }
-      }
-
-      return [...fixedCoins, ...uniqueRoundUps];
+  const seenAmounts = new Set();
+  const uniqueRoundUps = [];
+  for (const opt of rawRoundUps) {
+    if (!seenAmounts.has(opt.cents)) {
+      seenAmounts.add(opt.cents);
+      uniqueRoundUps.push(opt);
     }
+  }
 
-    function isOptionSelected(opt) {
-      return opt.isRoundUp ? selectedRoundUpId === opt.id : selectedCoins.has(opt.id);
+  return [...fixedCoins, ...uniqueRoundUps];
+}
+
+function isOptionSelected(opt) {
+  return opt.isRoundUp ? selectedRoundUpId === opt.id : selectedCoins.has(opt.id);
+}
+
+function getTenderedCents(options) {
+  let sum = 0;
+  for (const opt of options) {
+    if (isOptionSelected(opt)) {
+      sum += opt.cents;
     }
+  }
+  return sum;
+}
 
-    function getTenderedCents(options) {
-      let sum = 0;
-      for (const opt of options) {
-        if (isOptionSelected(opt)) {
-          sum += opt.cents;
-        }
-      }
-      return sum;
-    }
+function updateTenderedDisplay(totalCents, options) {
+  const tenderedCents = getTenderedCents(options);
+  tenderedSummary.textContent = `Tendered: ${formatMoney(tenderedCents)}`;
+  tenderCashBtn.disabled = totalCents <= 0 || tenderedCents < totalCents;
+  if (totalCents <= 0) {
+    tenderCashBtn.textContent = "Tender cash";
+  } else if (tenderedCents < totalCents) {
+    const shortCents = totalCents - tenderedCents;
+    tenderCashBtn.textContent = `Tender cash (need ${formatMoney(shortCents)} more)`;
+  } else {
+    tenderCashBtn.textContent = `Tender cash (${formatMoney(tenderedCents)})`;
+  }
+}
 
-    function updateTenderedDisplay(totalCents, options) {
-      const tenderedCents = getTenderedCents(options);
-      tenderedSummary.textContent = `Tendered: ${formatMoney(tenderedCents)}`;
-      tenderCashBtn.disabled = totalCents <= 0 || tenderedCents < totalCents;
-      if (totalCents <= 0) {
-        tenderCashBtn.textContent = "Tender cash";
-      } else if (tenderedCents < totalCents) {
-        const shortCents = totalCents - tenderedCents;
-        tenderCashBtn.textContent = `Tender cash (need ${formatMoney(shortCents)} more)`;
+function renderCashButtons(totalCents) {
+  cashGrid.innerHTML = "";
+  const options = getCashOptions(totalCents);
+  const validRoundUpIds = new Set(options.filter((o) => o.isRoundUp).map((o) => o.id));
+
+  if (totalCents <= 0 || !validRoundUpIds.has(selectedRoundUpId)) {
+    selectedRoundUpId = null;
+  }
+
+  for (const opt of options) {
+    const isDisabled = opt.requiresOrder && totalCents <= 0;
+    const isSelected = !isDisabled && isOptionSelected(opt);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cash-btn${isSelected ? " selected" : ""}`;
+    btn.setAttribute("role", opt.isRoundUp ? "radio" : "switch");
+    btn.setAttribute("aria-checked", String(isSelected));
+    btn.disabled = isDisabled;
+    btn.innerHTML = `
+      <span class="cash-sub">${opt.label}</span>
+      <span>${formatMoney(opt.cents)}</span>
+    `;
+    btn.addEventListener("click", () => {
+      if (opt.isRoundUp) {
+        selectedRoundUpId = selectedRoundUpId === opt.id ? null : opt.id;
+      } else if (selectedCoins.has(opt.id)) {
+        selectedCoins.delete(opt.id);
       } else {
-        tenderCashBtn.textContent = `Tender cash (${formatMoney(tenderedCents)})`;
+        selectedCoins.add(opt.id);
       }
-    }
-
-    function renderCashButtons(totalCents) {
-      cashGrid.innerHTML = "";
-      const options = getCashOptions(totalCents);
-      const validRoundUpIds = new Set(options.filter((o) => o.isRoundUp).map((o) => o.id));
-
-      if (totalCents <= 0 || !validRoundUpIds.has(selectedRoundUpId)) {
-        selectedRoundUpId = null;
-      }
-
-      for (const opt of options) {
-        const isDisabled = opt.requiresOrder && totalCents <= 0;
-        const isSelected = !isDisabled && isOptionSelected(opt);
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `cash-btn${isSelected ? " selected" : ""}`;
-        btn.setAttribute("role", opt.isRoundUp ? "radio" : "switch");
-        btn.setAttribute("aria-checked", String(isSelected));
-        btn.disabled = isDisabled;
-        btn.innerHTML = `
-          <span class="cash-sub">${opt.label}</span>
-          <span>${formatMoney(opt.cents)}</span>
-        `;
-        btn.addEventListener("click", () => {
-          if (opt.isRoundUp) {
-            selectedRoundUpId = selectedRoundUpId === opt.id ? null : opt.id;
-          } else if (selectedCoins.has(opt.id)) {
-            selectedCoins.delete(opt.id);
-          } else {
-            selectedCoins.add(opt.id);
-          }
-          statusMsg.textContent = "";
-          renderCashButtons(getTotalCents());
-        });
-        cashGrid.appendChild(btn);
-      }
-
-      updateTenderedDisplay(totalCents, options);
-    }
-
-    function renderKeypadDisplay() {
-      keypadDisplay.textContent = formatMoney(donationCentsBuffer);
-    }
-
-    function openDonationModal() {
-      donationCentsBuffer = 0;
-      donationError.textContent = "";
-      renderKeypadDisplay();
-      donationModal.classList.add("open");
-    }
-
-    function closeDonationModal() {
-      donationModal.classList.remove("open");
-    }
-
-    function addCustomDonation(cents) {
-      const entryKey = `donation-${cents}`;
-      const existing = cart.get(entryKey);
-      cart.set(entryKey, {
-        id: entryKey,
-        name: "Donation",
-        priceCents: cents,
-        qty: existing ? existing.qty + 1 : 1
-      });
       statusMsg.textContent = "";
-      renderOrder();
-    }
+      renderCashButtons(getTotalCents());
+    });
+    cashGrid.appendChild(btn);
+  }
 
-    function openChangeModal(totalCents, tenderedCents) {
-      const changeCents = Math.max(0, tenderedCents - totalCents);
-      pendingCashTx = {
-        totalCents,
-        tenderedCents,
-        changeCents,
-        items: getOrderItemsSnapshot()
-      };
-      changeAmount.textContent = formatMoney(changeCents);
-      modalBreakdown.textContent =
-        `Total: ${formatMoney(totalCents)} • Tendered: ${formatMoney(tenderedCents)}`;
-      changeModal.classList.add("open");
-    }
+  updateTenderedDisplay(totalCents, options);
+}
 
-    function closeChangeModal() {
-      changeModal.classList.remove("open");
-    }
+function renderKeypadDisplay() {
+  keypadDisplay.textContent = formatMoney(donationCentsBuffer);
+}
 
-    function resetOrderState() {
-      cart.clear();
-      selectedCoins.clear();
-      selectedRoundUpId = null;
-      pendingCashTx = null;
-      closeChangeModal();
-      renderOrder();
-    }
+function openDonationModal() {
+  donationCentsBuffer = 0;
+  donationError.textContent = "";
+  renderKeypadDisplay();
+  donationModal.classList.add("open");
+}
+
+function closeDonationModal() {
+  donationModal.classList.remove("open");
+}
+
+function addCustomDonation(cents) {
+  const entryKey = `donation-${cents}`;
+  const existing = cart.get(entryKey);
+  cart.set(entryKey, {
+    id: entryKey,
+    name: "Donation",
+    priceCents: cents,
+    qty: existing ? existing.qty + 1 : 1
+  });
+  statusMsg.textContent = "";
+  renderOrder();
+}
+
+function openChangeModal(totalCents, tenderedCents) {
+  const changeCents = Math.max(0, tenderedCents - totalCents);
+  pendingCashTx = {
+    totalCents,
+    tenderedCents,
+    changeCents,
+    items: getOrderItemsSnapshot()
+  };
+  changeAmount.textContent = formatMoney(changeCents);
+  modalBreakdown.textContent =
+    `Total: ${formatMoney(totalCents)} • Tendered: ${formatMoney(tenderedCents)}`;
+  changeModal.classList.add("open");
+}
+
+function closeChangeModal() {
+  changeModal.classList.remove("open");
+}
+
+function resetOrderState() {
+  cart.clear();
+  selectedCoins.clear();
+  selectedRoundUpId = null;
+  pendingCashTx = null;
+  closeChangeModal();
+  renderOrder();
+}
 
 function finalizeCashSale({ keptChange }) {
   const snapshot = pendingCashTx;
@@ -235,259 +235,268 @@ function finalizeCashSale({ keptChange }) {
   }
 }
 
-    function renderItemGrid(container, items) {
-      container.innerHTML = "";
-      for (const item of items) {
-        const isOpenPrice = item.priceCents === null;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `item-btn${isOpenPrice ? " donation-btn" : ""}`;
-        btn.innerHTML = isOpenPrice
-          ? `<span>${item.name}</span><span class="donation-tag">Custom keypad</span>`
-          : `<span>${item.name}</span><span class="price">${formatMoney(item.priceCents)}</span>`;
-        btn.addEventListener("click", () => {
-          if (isOpenPrice) {
-            openDonationModal();
-            return;
-          }
-          const existing = cart.get(item.id);
-          cart.set(item.id, { ...item, qty: existing ? existing.qty + 1 : 1 });
-          statusMsg.textContent = "";
-          renderOrder();
-        });
-        container.appendChild(btn);
-      }
-    }
-
-    function renderItems() {
-      renderItemGrid(foodGrid, FOOD_ITEMS);
-      renderItemGrid(drinksGrid, DRINK_ITEMS);
-    }
-
-    function renderOrder() {
-      orderList.innerHTML = "";
-      const totalCents = getTotalCents();
-
-      if (cart.size === 0) {
-        selectedCoins.clear();
-        selectedRoundUpId = null;
-        orderList.innerHTML = `<li class="status">No items selected yet.</li>`;
-        orderTotal.textContent = formatMoney(0);
-        renderCashButtons(0);
+function renderItemGrid(container, items) {
+  container.innerHTML = "";
+  for (const item of items) {
+    const isOpenPrice = item.priceCents === null;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `item-btn${isOpenPrice ? " donation-btn" : ""}`;
+    btn.innerHTML = isOpenPrice
+      ? `<span>${item.name}</span><span class="donation-tag">Custom keypad</span>`
+      : `<span>${item.name}</span><span class="price">${formatMoney(item.priceCents)}</span>`;
+    btn.addEventListener("click", () => {
+      if (isOpenPrice) {
+        openDonationModal();
         return;
       }
-
-      for (const entry of cart.values()) {
-        const lineCents = entry.priceCents * entry.qty;
-
-        const li = document.createElement("li");
-        li.className = "order-row";
-        li.innerHTML = `
-          <div>
-            <strong>${entry.name}</strong>
-            <div class="price">${formatMoney(lineCents)}</div>
-          </div>
-          <div class="qty-controls">
-            <button type="button" class="qty-btn" data-action="dec" data-id="${entry.id}">-</button>
-            <span>${entry.qty}</span>
-            <button type="button" class="qty-btn" data-action="inc" data-id="${entry.id}">+</button>
-          </div>
-        `;
-        orderList.appendChild(li);
-      }
-
-      orderTotal.textContent = formatMoney(totalCents);
-      renderCashButtons(totalCents);
-    }
-
-    document.addEventListener("DOMContentLoaded", () => {
-      foodGrid 			= document.getElementById("foodGrid");
-      drinksGrid 		= document.getElementById("drinksGrid");
-      orderList 		= document.getElementById("orderList");
-      orderTotal 		= document.getElementById("orderTotal");
-      clearBtn 			= document.getElementById("clearBtn");
-      tapCardBtn 		= document.getElementById("tapCardBtn");
-      cashGrid 			= document.getElementById("cashGrid");
-      tenderedSummary 	= document.getElementById("tenderedSummary");
-      tenderCashBtn 	= document.getElementById("tenderCashBtn");
-      statusMsg 		= document.getElementById("statusMsg");
-      donationModal 	= document.getElementById("donationModal");
-      keypadDisplay 	= document.getElementById("keypadDisplay");
-      keypadGrid 		= document.getElementById("keypadGrid");
-      donationError 	= document.getElementById("donationError");
-      cancelDonationBtn = document.getElementById("cancelDonationBtn");
-      addDonationBtn 	= document.getElementById("addDonationBtn");
-      changeModal 		= document.getElementById("changeModal");
-      changeAmount 		= document.getElementById("changeAmount");
-      modalBreakdown 	= document.getElementById("modalBreakdown");
-      keepChangeBtn 	= document.getElementById("keepChangeBtn");
-      completeCashBtn 	= document.getElementById("completeCashBtn");
-
-    orderList.addEventListener("click", (e) => {
-      const btn = e.target.closest(".qty-btn");
-      if (!btn) return;
-      const item = cart.get(btn.dataset.id);
-      if (!item) return;
-
-      if (btn.dataset.action === "inc") {
-        item.qty += 1;
-      } else if (btn.dataset.action === "dec") {
-        item.qty -= 1;
-        if (item.qty <= 0) cart.delete(item.id);
-      }
+      const existing = cart.get(item.id);
+      cart.set(item.id, { ...item, qty: existing ? existing.qty + 1 : 1 });
+      statusMsg.textContent = "";
       renderOrder();
     });
+    container.appendChild(btn);
+  }
+}
 
-    keypadGrid.addEventListener("click", (e) => {
-      const btn = e.target.closest(".key-btn");
-      if (!btn) return;
-      donationError.textContent = "";
+function renderItems() {
+  renderItemGrid(foodGrid, FOOD_ITEMS);
+  renderItemGrid(drinksGrid, DRINK_ITEMS);
+}
 
-      if (btn.dataset.digit !== undefined) {
-        const digit = Number(btn.dataset.digit);
-        const nextCents = donationCentsBuffer * 10 + digit;
-        if (nextCents > MAX_DONATION_CENTS) {
-          donationError.textContent = `Maximum amount is ${formatMoney(MAX_DONATION_CENTS)}.`;
-          return;
-        }
-        donationCentsBuffer = nextCents;
-        renderKeypadDisplay();
-      } else if (btn.dataset.action === "backspace") {
-        donationCentsBuffer = Math.floor(donationCentsBuffer / 10);
-        renderKeypadDisplay();
-      } else if (btn.dataset.action === "clear") {
-        donationCentsBuffer = 0;
-        renderKeypadDisplay();
-      }
-    });
+function renderOrder() {
+  orderList.innerHTML = "";
+  const totalCents = getTotalCents();
 
-    cancelDonationBtn.addEventListener("click", closeDonationModal);
+  if (cart.size === 0) {
+    selectedCoins.clear();
+    selectedRoundUpId = null;
+    orderList.innerHTML = `<li class="status">No items selected yet.</li>`;
+    orderTotal.textContent = formatMoney(0);
+    renderCashButtons(0);
+    return;
+  }
 
-    addDonationBtn.addEventListener("click", () => {
-      if (donationCentsBuffer <= 0) {
-        donationError.textContent = "Enter an amount above $0.00.";
+  for (const entry of cart.values()) {
+    const lineCents = entry.priceCents * entry.qty;
+
+    const li = document.createElement("li");
+    li.className = "order-row";
+    li.innerHTML = `
+      <div>
+        <strong>${entry.name}</strong>
+        <div class="price">${formatMoney(lineCents)}</div>
+      </div>
+      <div class="qty-controls">
+        <button type="button" class="qty-btn" data-action="dec" data-id="${entry.id}">-</button>
+        <span>${entry.qty}</span>
+        <button type="button" class="qty-btn" data-action="inc" data-id="${entry.id}">+</button>
+      </div>
+    `;
+    orderList.appendChild(li);
+  }
+
+  orderTotal.textContent = formatMoney(totalCents);
+  renderCashButtons(totalCents);
+}
+
+function resolveCallbackTotalCents(pending, callbackData) {
+  if (Number.isInteger(pending?.totalCents)) {
+    return pending.totalCents;
+  }
+  if (Number.isInteger(callbackData?.amount_money?.amount)) {
+    return callbackData.amount_money.amount;
+  }
+  if (Number.isInteger(callbackData?.totalCents)) {
+    return callbackData.totalCents;
+  }
+  return getTotalCents();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  foodGrid          = document.getElementById("foodGrid");
+  drinksGrid        = document.getElementById("drinksGrid");
+  orderList         = document.getElementById("orderList");
+  orderTotal        = document.getElementById("orderTotal");
+  clearBtn          = document.getElementById("clearBtn");
+  tapCardBtn        = document.getElementById("tapCardBtn");
+  cashGrid          = document.getElementById("cashGrid");
+  tenderedSummary   = document.getElementById("tenderedSummary");
+  tenderCashBtn     = document.getElementById("tenderCashBtn");
+  statusMsg         = document.getElementById("statusMsg");
+  donationModal     = document.getElementById("donationModal");
+  keypadDisplay     = document.getElementById("keypadDisplay");
+  keypadGrid        = document.getElementById("keypadGrid");
+  donationError     = document.getElementById("donationError");
+  cancelDonationBtn = document.getElementById("cancelDonationBtn");
+  addDonationBtn    = document.getElementById("addDonationBtn");
+  changeModal       = document.getElementById("changeModal");
+  changeAmount      = document.getElementById("changeAmount");
+  modalBreakdown    = document.getElementById("modalBreakdown");
+  keepChangeBtn     = document.getElementById("keepChangeBtn");
+  completeCashBtn   = document.getElementById("completeCashBtn");
+
+  orderList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".qty-btn");
+    if (!btn) return;
+    const item = cart.get(btn.dataset.id);
+    if (!item) return;
+
+    if (btn.dataset.action === "inc") {
+      item.qty += 1;
+    } else if (btn.dataset.action === "dec") {
+      item.qty -= 1;
+      if (item.qty <= 0) cart.delete(item.id);
+    }
+    renderOrder();
+  });
+
+  keypadGrid.addEventListener("click", (e) => {
+    const btn = e.target.closest(".key-btn");
+    if (!btn) return;
+    donationError.textContent = "";
+
+    if (btn.dataset.digit !== undefined) {
+      const digit = Number(btn.dataset.digit);
+      const nextCents = donationCentsBuffer * 10 + digit;
+      if (nextCents > MAX_DONATION_CENTS) {
+        donationError.textContent = `Maximum amount is ${formatMoney(MAX_DONATION_CENTS)}.`;
         return;
       }
-      const amountToAdd = donationCentsBuffer;
+      donationCentsBuffer = nextCents;
+      renderKeypadDisplay();
+    } else if (btn.dataset.action === "backspace") {
+      donationCentsBuffer = Math.floor(donationCentsBuffer / 10);
+      renderKeypadDisplay();
+    } else if (btn.dataset.action === "clear") {
+      donationCentsBuffer = 0;
+      renderKeypadDisplay();
+    }
+  });
+
+  cancelDonationBtn.addEventListener("click", closeDonationModal);
+
+  addDonationBtn.addEventListener("click", () => {
+    if (donationCentsBuffer <= 0) {
+      donationError.textContent = "Enter an amount above $0.00.";
+      return;
+    }
+    const amountToAdd = donationCentsBuffer;
+    closeDonationModal();
+    addCustomDonation(amountToAdd);
+  });
+
+  donationModal.addEventListener("click", (e) => {
+    if (e.target === donationModal) {
       closeDonationModal();
-      addCustomDonation(amountToAdd);
-    });
+    }
+  });
 
-    donationModal.addEventListener("click", (e) => {
-      if (e.target === donationModal) {
-        closeDonationModal();
-      }
-    });
+  clearBtn.addEventListener("click", () => {
+    resetOrderState();
+    statusMsg.textContent = "Order cleared.";
+  });
 
-    clearBtn.addEventListener("click", () => {
-      resetOrderState();
-      statusMsg.textContent = "Order cleared.";
-    });
+  tapCardBtn.addEventListener("click", () => {
+    const totalCents = getTotalCents();
+    const items = getOrderItemsSnapshot();
+    const isDebug = new URLSearchParams(window.location.search).has("debug");
 
-    tapCardBtn.addEventListener("click", () => {
-      const totalCents = getTotalCents();
-      const items = getOrderItemsSnapshot();
-      const isDebug = new URLSearchParams(window.location.search).has("debug");
-
-      const result = handleTapCardClick({
-        getTotalCents,
-        onStatus: (msg) => {
-          //statusMsg.textContent = msg;
-        }
-      });
-
-      if (result?.ok === true) {
-        window.SquareDB?.savePendingCardTransaction({
-          totalCents,
-          currencyCode: "AUD",
-          items
-        });
-        if (!isDebug) {
-          window.setTimeout(() => {
-            window.close();
-          }, 1500);
-        }
-      }
-    });
-
-    tenderCashBtn.addEventListener("click", () => {
-      const totalCents = getTotalCents();
-      const options = getCashOptions(totalCents);
-      const tenderedCents = getTenderedCents(options);
-      if (totalCents <= 0 || tenderedCents < totalCents) return;
-      openChangeModal(totalCents, tenderedCents);
-    });
-
-    keepChangeBtn.addEventListener("click", () => {
-      finalizeCashSale({ keptChange: true });
-    });
-
-    completeCashBtn.addEventListener("click", () => {
-      finalizeCashSale({ keptChange: false });
-    });
-
-    changeModal.addEventListener("click", (e) => {
-      if (e.target === changeModal) {
-        closeChangeModal();
-      }
-    });
-
-    renderItems();
-    renderOrder();
-    handleSquareCallback({
-      onApproved: (callbackData) => {
-        const pending = window.SquareDB?.getPendingCardTransaction?.();
-        const totalCents =
-          pending?.totalCents ??
-          (Number.isInteger(callbackData?.totalCents) ? callbackData.totalCents : getTotalCents());
-        const squareTransactionId =
-          callbackData?.transactionId ||
-          callbackData?.square_transaction_id ||
-          callbackData?.clientTransactionId ||
-          null;
-
-        if (window.SquareDB?.logCardSale) {
-          window.SquareDB.logCardSale({
-            totalCents,
-            currencyCode: pending?.currencyCode || "AUD",
-            squareTransactionId,
-            errorCode: null,
-            items: pending?.items || getOrderItemsSnapshot(),
-            status: "APPROVED"
-          });
-        }
-
-        window.SquareDB?.clearPendingCardTransaction?.();
-        resetOrderState();
-      },
-      onNonApproved: (callbackData) => {
-        const pending = window.SquareDB?.getPendingCardTransaction?.();
-        const totalCents =
-          pending?.totalCents ??
-          (Number.isInteger(callbackData?.totalCents) ? callbackData.totalCents : getTotalCents());
-        const rawErrorCode = callbackData?.error_code || callbackData?.errorCode || null;
-        const normalizedError = String(rawErrorCode || "").toLowerCase();
-        const isCancel =
-          !rawErrorCode ||
-          normalizedError.includes("cancel") ||
-          String(callbackData?.status || "").toLowerCase().includes("cancel");
-
-        if (window.SquareDB?.logCardSale) {
-          window.SquareDB.logCardSale({
-            totalCents,
-            currencyCode: pending?.currencyCode || "AUD",
-            squareTransactionId: null,
-            errorCode: rawErrorCode,
-            items: pending?.items || getOrderItemsSnapshot(),
-            status: isCancel ? "CANCELLED" : "FAILED"
-          });
-        }
-
-        window.SquareDB?.clearPendingCardTransaction?.();
-        resetOrderState();
-      },
+    const result = handleTapCardClick({
+      getTotalCents,
       onStatus: (msg) => {
-        statusMsg.textContent = msg;
+        //statusMsg.textContent = msg;
       }
     });
-    });
+
+    if (result?.ok === true) {
+      window.SquareDB?.savePendingCardTransaction({
+        totalCents,
+        currencyCode: "AUD",
+        items
+      });
+      if (!isDebug) {
+        window.setTimeout(() => {
+          window.close();
+        }, 1500);
+      }
+    }
+  });
+
+  tenderCashBtn.addEventListener("click", () => {
+    const totalCents = getTotalCents();
+    const options = getCashOptions(totalCents);
+    const tenderedCents = getTenderedCents(options);
+    if (totalCents <= 0 || tenderedCents < totalCents) return;
+    openChangeModal(totalCents, tenderedCents);
+  });
+
+  keepChangeBtn.addEventListener("click", () => {
+    finalizeCashSale({ keptChange: true });
+  });
+
+  completeCashBtn.addEventListener("click", () => {
+    finalizeCashSale({ keptChange: false });
+  });
+
+  changeModal.addEventListener("click", (e) => {
+    if (e.target === changeModal) {
+      closeChangeModal();
+    }
+  });
+
+  renderItems();
+  renderOrder();
+  handleSquareCallback({
+    onApproved: (callbackData) => {
+      const pending = window.SquareDB?.getPendingCardTransaction?.();
+      const totalCents = resolveCallbackTotalCents(pending, callbackData);
+      const squareTransactionId =
+        callbackData?.transactionId ||
+        callbackData?.square_transaction_id ||
+        callbackData?.clientTransactionId ||
+        null;
+
+      if (window.SquareDB?.logCardSale) {
+        window.SquareDB.logCardSale({
+          totalCents,
+          currencyCode: pending?.currencyCode || callbackData?.amount_money?.currency_code || "AUD",
+          squareTransactionId,
+          errorCode: null,
+          items: pending?.items || getOrderItemsSnapshot(),
+          status: "APPROVED"
+        });
+      }
+
+      window.SquareDB?.clearPendingCardTransaction?.();
+      resetOrderState();
+    },
+    onNonApproved: (callbackData) => {
+      const pending = window.SquareDB?.getPendingCardTransaction?.();
+      const totalCents = resolveCallbackTotalCents(pending, callbackData);
+      const rawErrorCode = callbackData?.error_code || callbackData?.errorCode || null;
+      const normalizedError = String(rawErrorCode || "").toLowerCase();
+      const isCancel =
+        !rawErrorCode ||
+        normalizedError.includes("cancel") ||
+        String(callbackData?.status || "").toLowerCase().includes("cancel");
+
+      if (window.SquareDB?.logCardSale) {
+        window.SquareDB.logCardSale({
+          totalCents,
+          currencyCode: pending?.currencyCode || callbackData?.amount_money?.currency_code || "AUD",
+          squareTransactionId: null,
+          errorCode: rawErrorCode,
+          items: pending?.items || getOrderItemsSnapshot(),
+          status: isCancel ? "CANCELLED" : "FAILED"
+        });
+      }
+
+      window.SquareDB?.clearPendingCardTransaction?.();
+      resetOrderState();
+    },
+    onStatus: (msg) => {
+      statusMsg.textContent = msg;
+    }
+  });
+});

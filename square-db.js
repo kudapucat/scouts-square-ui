@@ -1,6 +1,6 @@
-
 (() => {
   const PENDING_CARD_KEY = "square_pending_card_tx_v1";
+  const PENDING_CARD_TTL_MS = 10 * 60 * 1000;
 
   function toCents(amount) {
     const num = Number(amount);
@@ -10,7 +10,7 @@
 
   function savePendingCardTransaction(payload) {
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         PENDING_CARD_KEY,
         JSON.stringify({
           saved_at: Date.now(),
@@ -24,9 +24,17 @@
 
   function getPendingCardTransaction() {
     try {
-      const raw = sessionStorage.getItem(PENDING_CARD_KEY);
+      const raw = localStorage.getItem(PENDING_CARD_KEY);
       if (!raw) return null;
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (
+        typeof parsed?.saved_at === "number" &&
+        Date.now() - parsed.saved_at > PENDING_CARD_TTL_MS
+      ) {
+        localStorage.removeItem(PENDING_CARD_KEY);
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -34,7 +42,7 @@
 
   function clearPendingCardTransaction() {
     try {
-      sessionStorage.removeItem(PENDING_CARD_KEY);
+      localStorage.removeItem(PENDING_CARD_KEY);
     } catch {
       // Ignore storage errors
     }
