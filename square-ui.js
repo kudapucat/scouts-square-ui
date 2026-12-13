@@ -403,7 +403,16 @@ function finalizeCashSale({ keptChange }) {
           items
         });
         if (!isDebug) {
-          window.close();
+          const closeTimer = window.setTimeout(() => {
+            window.close();
+          }, 1500);
+		  const cancelClose = () => {
+            window.clearTimeout(closeTimer);
+            document.removeEventListener("visibilitychange", cancelClose);
+            window.removeEventListener("blur", cancelClose);
+          };
+		  document.addEventListener("visibilitychange", cancelClose);
+          window.addEventListener("blur", cancelClose);
         }
       }
     });
