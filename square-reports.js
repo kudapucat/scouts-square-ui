@@ -73,7 +73,6 @@ export function initReports({
 
   async function populateReportEventDates() {
     if (!reportEventDate) return;
-    const previousValue = reportEventDate.value;
     const dates = (await window.SquareDB?.getEventDates?.()) || [];
     const validDates = dates.filter(isValidYMD);
 
@@ -85,11 +84,7 @@ export function initReports({
       reportEventDate.appendChild(opt);
     }
 
-    if (previousValue && validDates.includes(previousValue)) {
-      reportEventDate.value = previousValue;
-    } else {
-      reportEventDate.value = "";
-    }
+    reportEventDate.value = validDates[0] ?? "";
   }
 
   function getSelectedReportType() {
