@@ -149,13 +149,13 @@ async function buildHourlySalesComparison(env, eventDateFilter) {
   const hourlyRowsResult = await env.DB.prepare(
     `SELECT
        TRIM(event_date) AS event_date,
-       CAST(strftime('%H', datetime(created_at, '+11 hours')) AS INTEGER) AS hour_num,
+       CAST(strftime('%H', datetime(created_at)) AS INTEGER) AS hour_num,
        ROUND(COALESCE(SUM(total_cents), 0) / 100.0, 2) AS total_dollars
      FROM transactions
      WHERE status IN ('COMPLETED', 'APPROVED')
        AND payment_method IN ('CASH', 'CARD')
        AND TRIM(event_date) IN (${placeholders})
-       AND CAST(strftime('%H', datetime(created_at, '+11 hours')) AS INTEGER) BETWEEN 8 AND 17
+       AND CAST(strftime('%H', datetime(created_at)) AS INTEGER) BETWEEN 8 AND 17
      GROUP BY
        TRIM(event_date),
        hour_num`
