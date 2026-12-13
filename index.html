@@ -37,6 +37,17 @@
           >
             Expenses
           </button>
+          <button
+            id="tabReports"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panelReports"
+            data-tab-target="panelReports"
+          >
+            Reports
+          </button>
         </div>
 
         <div id="panelSales" class="tab-panel" role="tabpanel" aria-labelledby="tabSales">
@@ -92,6 +103,27 @@
                 <button id="clearExpenseBtn" class="secondary-btn" type="button">Clear</button>
                 <button id="recordExpenseBtn" class="primary-btn" type="button">Record Expense</button>
               </div>
+            </section>
+          </div>
+        </div>
+
+        <div id="panelReports" class="tab-panel" role="tabpanel" aria-labelledby="tabReports" hidden>
+          <div class="tab-stack">
+            <section class="panel">
+              <h1>Reports</h1>
+              <div class="report-radio-group" role="radiogroup" aria-label="Report type">
+                <label class="radio-option">
+                  <input type="radio" name="reportType" id="reportRadioItems" value="items" checked />
+                  <span>Items</span>
+                </label>
+                <label class="radio-option">
+                  <input type="radio" name="reportType" id="reportRadioTotals" value="totals" />
+                  <span>Totals</span>
+                </label>
+              </div>
+
+              <div id="reportStatus" class="status">Select a report to view results.</div>
+              <div id="reportTableWrap" class="report-table-wrap"></div>
             </section>
           </div>
         </div>

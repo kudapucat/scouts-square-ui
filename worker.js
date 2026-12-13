@@ -1,3 +1,49 @@
+const ITEMS_REPORT_SQL = `
+SELECT
+  CASE
+    WHEN t.payment_method = 'EXPENSE' THEN 'Expense'
+    ELSE 'Not Expense'
+  END AS entry_type,
+  json_extract(item.value, '$.name') AS item_name,
+  SUM(COALESCE(CAST(json_extract(item.value, '$.qty') AS INTEGER), 1)) AS total_qty,
+  COUNT(*) AS order_line_count
+FROM transactions t,
+  json_each(t.items_json) AS item
+WHERE t.items_json IS NOT NULL
+  AND json_valid(t.items_json)
+  AND t.status IN ('COMPLETED', 'APPROVED')
+GROUP BY
+  entry_type,
+  item_name
+ORDER BY
+  entry_type ASC,
+  total_qty DESC,
+  item_name ASC
+`;
+
+const TOTALS_REPORT_SQL = `
+SELECT
+  CASE
+    WHEN payment_method = 'CASH' THEN 'Cash Sales'
+    WHEN payment_method = 'CARD' THEN 'Square Sales'
+    WHEN payment_method = 'EXPENSE' THEN 'Expenses'
+    ELSE payment_method
+  END AS category,
+  COUNT(*) AS transaction_count,
+  SUM(total_cents) AS total_cents,
+  ROUND(SUM(total_cents) / 100.0, 2) AS total_dollars
+FROM transactions
+WHERE status IN ('COMPLETED', 'APPROVED')
+GROUP BY category
+ORDER BY
+  CASE category
+    WHEN 'Cash Sales' THEN 1
+    WHEN 'Square Sales' THEN 2
+    WHEN 'Expenses' THEN 3
+    ELSE 4
+  END
+`;
+
 function getLocalDateYMD(timeZone = "Australia/Melbourne") {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -30,6 +76,21 @@ function normalizeEventDate(rawValue) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/reports" && request.method === "GET") {
+      try {
+        const reportType = url.searchParams.get("type") === "totals" ? "totals" : "items";
+        const sql = reportType === "totals" ? TOTALS_REPORT_SQL : ITEMS_REPORT_SQL;
+        const result = await env.DB.prepare(sql).all();
+        return Response.json({
+          ok: true,
+          type: reportType,
+          rows: result?.results ?? [],
+        });
+      } catch (err) {
+        return Response.json({ ok: false, error: "Failed to load report" }, { status: 500 });
+      }
+    }
 
     if (url.pathname === "/api/transactions" && request.method === "POST") {
       try {

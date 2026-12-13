@@ -78,6 +78,58 @@ body {
 h1, h2 {
   margin-top: 0;
 }
+.report-radio-group {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.radio-option {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #f9fafb;
+  color: #111827;
+  font-weight: 600;
+  cursor: pointer;
+}
+.radio-option input[type="radio"] {
+  accent-color: #111827;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+.radio-option:has(input[type="radio"]:checked) {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+.report-table-wrap {
+  margin-top: 0.5rem;
+  overflow-x: auto;
+}
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.report-table th,
+.report-table td {
+  padding: 0.6rem 0.65rem;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+}
+.report-table th {
+  font-weight: 700;
+  color: #374151;
+  background: #f9fafb;
+}
 .items-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -40,6 +40,7 @@ let pendingExpenseTab = null;
 
 let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
+let reportRadioInputs, reportStatus, reportTableWrap;
 let expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
 let expensePinModal, expensePinDisplay, expensePinKeypadGrid, expensePinError, cancelExpensePinBtn, unlockExpensePinBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
@@ -48,6 +49,57 @@ let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
 function formatMoney(cents) {
   const sign = cents < 0 ? "-" : "";
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function getSelectedReportType() {
+  const checked = Array.from(reportRadioInputs || []).find((r) => r.checked);
+  return checked?.value === "totals" ? "totals" : "items";
+}
+
+function renderReportRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    reportTableWrap.innerHTML = `<p class="status">No matching rows found.</p>`;
+    return;
+  }
+
+  const columns = Object.keys(rows[0]);
+  const thead = `<thead><tr>${columns.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}</tr></thead>`;
+  const tbody = `<tbody>${rows
+    .map(
+      (row) =>
+        `<tr>${columns.map((col) => `<td>${escapeHtml(row[col])}</td>`).join("")}</tr>`
+    )
+    .join("")}</tbody>`;
+
+  reportTableWrap.innerHTML = `<table class="report-table">${thead}${tbody}</table>`;
+}
+
+async function loadSelectedReport() {
+  const reportType = getSelectedReportType();
+  reportStatus.textContent = `Loading ${reportType === "totals" ? "Totals" : "Items"} report...`;
+  reportTableWrap.innerHTML = "";
+
+  try {
+    const response = await fetch(`/api/reports?type=${encodeURIComponent(reportType)}`);
+    const data = await response.json();
+    if (!response.ok || !data?.ok) {
+      reportStatus.textContent = data?.error || "Failed to load report.";
+      return;
+    }
+
+    reportStatus.textContent = `${reportType === "totals" ? "Totals" : "Items"} report (${data.rows.length} row${data.rows.length === 1 ? "" : "s"})`;
+    renderReportRows(data.rows);
+  } catch {
+    reportStatus.textContent = "Network error loading report.";
+  }
 }
 
 function hasExpenseCartItems() {
@@ -483,6 +535,9 @@ function initTabs() {
     for (const panel of panels) {
       panel.hidden = panel.id !== targetId;
     }
+    if (targetId === "panelReports") {
+      loadSelectedReport();
+    }
   }
 
   for (const tab of tabs) {
@@ -555,6 +610,9 @@ document.addEventListener("DOMContentLoaded", () => {
   tenderedSummary       = document.getElementById("tenderedSummary");
   tenderCashBtn         = document.getElementById("tenderCashBtn");
   statusMsg             = document.getElementById("statusMsg");
+  reportRadioInputs     = document.querySelectorAll('input[name="reportType"]');
+  reportStatus          = document.getElementById("reportStatus");
+  reportTableWrap       = document.getElementById("reportTableWrap");
   expenseKeypadDisplay  = document.getElementById("expenseKeypadDisplay");
   expenseKeypadGrid     = document.getElementById("expenseKeypadGrid");
   expenseError          = document.getElementById("expenseError");
@@ -579,6 +637,14 @@ document.addEventListener("DOMContentLoaded", () => {
   completeCashBtn       = document.getElementById("completeCashBtn");
 
   initTabs();
+
+  for (const radio of reportRadioInputs) {
+    radio.addEventListener("change", () => {
+      if (radio.checked) {
+        loadSelectedReport();
+      }
+    });
+  }
 
   expenseKeypadGrid.addEventListener("click", (e) => {
     const btn = e.target.closest(".key-btn");
