@@ -42,7 +42,7 @@ let pendingProtectedTab = null;
 
 let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
-let reportRadioInputs, reportStatus, reportTableWrap;
+let reportEventDate, reportRadioInputs, reportStatus, reportTableWrap;
 let expenseEventDate, expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
 let expensePinModal, expensePinDisplay, expensePinKeypadGrid, expensePinError, cancelExpensePinBtn, unlockExpensePinBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
@@ -85,6 +85,27 @@ async function syncExpenseDateFromDatabase(forceRefresh = false) {
   expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
 }
 
+async function populateReportEventDates() {
+  if (!reportEventDate) return;
+  const previousValue = reportEventDate.value;
+  const dates = (await window.SquareDB?.getEventDates?.()) || [];
+  const validDates = dates.filter(isValidYMD);
+
+  reportEventDate.innerHTML = `<option value="">All dates</option>`;
+  for (const dateStr of validDates) {
+    const opt = document.createElement("option");
+    opt.value = dateStr;
+    opt.textContent = dateStr;
+    reportEventDate.appendChild(opt);
+  }
+
+  if (previousValue && validDates.includes(previousValue)) {
+    reportEventDate.value = previousValue;
+  } else {
+    reportEventDate.value = "";
+  }
+}
+
 function formatMoney(cents) {
   const sign = cents < 0 ? "-" : "";
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
@@ -123,18 +144,25 @@ function renderReportRows(rows) {
 
 async function loadSelectedReport() {
   const reportType = getSelectedReportType();
-  reportStatus.textContent = `Loading ${reportType === "totals" ? "Totals" : "Items"} report...`;
+  const selectedDate = reportEventDate?.value?.trim() || "";
+  const dateLabel = selectedDate ? ` for ${selectedDate}` : " (All dates)";
+
+  reportStatus.textContent = `Loading ${reportType === "totals" ? "Totals" : "Items"} report${dateLabel}...`;
   reportTableWrap.innerHTML = "";
 
   try {
-    const response = await fetch(`/api/reports?type=${encodeURIComponent(reportType)}`);
+    const params = new URLSearchParams({ type: reportType });
+    if (selectedDate) {
+      params.set("event_date", selectedDate);
+    }
+    const response = await fetch(`/api/reports?${params.toString()}`);
     const data = await response.json();
     if (!response.ok || !data?.ok) {
       reportStatus.textContent = data?.error || "Failed to load report.";
       return;
     }
 
-    reportStatus.textContent = `${reportType === "totals" ? "Totals" : "Items"} report (${data.rows.length} row${data.rows.length === 1 ? "" : "s"})`;
+    reportStatus.textContent = `${reportType === "totals" ? "Totals" : "Items"} report${dateLabel} (${data.rows.length} row${data.rows.length === 1 ? "" : "s"})`;
     renderReportRows(data.rows);
   } catch {
     reportStatus.textContent = "Network error loading report.";
@@ -585,7 +613,7 @@ function initTabs() {
     if (targetId === "panelExpenses") {
       syncExpenseDateFromDatabase(true);
     } else if (targetId === "panelReports") {
-      loadSelectedReport();
+      populateReportEventDates().then(() => loadSelectedReport());
     }
   }
 
@@ -662,6 +690,7 @@ document.addEventListener("DOMContentLoaded", () => {
   tenderedSummary       = document.getElementById("tenderedSummary");
   tenderCashBtn         = document.getElementById("tenderCashBtn");
   statusMsg             = document.getElementById("statusMsg");
+  reportEventDate       = document.getElementById("reportEventDate");
   reportRadioInputs     = document.querySelectorAll('input[name="reportType"]');
   reportStatus          = document.getElementById("reportStatus");
   reportTableWrap       = document.getElementById("reportTableWrap");
@@ -690,6 +719,10 @@ document.addEventListener("DOMContentLoaded", () => {
   completeCashBtn       = document.getElementById("completeCashBtn");
 
   initTabs();
+
+  reportEventDate.addEventListener("change", () => {
+    loadSelectedReport();
+  });
 
   for (const radio of reportRadioInputs) {
     radio.addEventListener("change", () => {

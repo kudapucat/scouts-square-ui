@@ -143,6 +143,17 @@
     }
   }
 
+  async function getEventDates() {
+    try {
+      const response = await fetch("/api/event-dates");
+      if (!response.ok) return [];
+      const data = await response.json().catch(() => null);
+      return Array.isArray(data?.event_dates) ? data.event_dates : [];
+    } catch {
+      return [];
+    }
+  }
+
   window.SquareDB = {
     toCents,
     savePendingCardTransaction,
@@ -153,5 +164,6 @@
     logCardSale,
     logExpense,
     getLatestEventDate,
+    getEventDates,
   };
 })();

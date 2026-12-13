@@ -90,7 +90,8 @@ h1, h2 {
   font-weight: 700;
   color: #111827;
 }
-.date-input {
+.date-input,
+.select-input {
   flex: 1;
   max-width: 220px;
   min-height: 44px;
@@ -153,6 +154,12 @@ h1, h2 {
   font-weight: 700;
   color: #374151;
   background: #f9fafb;
+}
+.report-table tbody tr:last-child td {
+  border-top: 2px solid #9ca3af;
+  border-bottom: none;
+  font-weight: 700;
+  background: #f3f4f6;
 }
 .items-grid {
   display: grid;

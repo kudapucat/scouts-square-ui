@@ -2,7 +2,7 @@ const ITEMS_REPORT_SQL = `
 SELECT
   CASE
     WHEN t.payment_method = 'EXPENSE' THEN 'Expense'
-	WHEN LOWER(json_extract(item.value, '$.name')) IN ('sausage', 'sausage and onion', 'onion in bread') THEN 'Food'
+    WHEN LOWER(json_extract(item.value, '$.name')) IN ('sausage', 'sausage and onion', 'onion in bread') THEN 'Food'
     WHEN LOWER(json_extract(item.value, '$.name')) IN ('solo', 'pepsi max', 'lemonade', 'water') THEN 'Drink'
     ELSE 'Other'
   END AS entry_type,
@@ -13,11 +13,12 @@ FROM transactions t,
 WHERE t.items_json IS NOT NULL
   AND json_valid(t.items_json)
   AND t.status IN ('COMPLETED', 'APPROVED')
+  AND (? IS NULL OR TRIM(t.event_date) = ?)
 GROUP BY
   entry_type,
   item_name
 ORDER BY
-    CASE entry_type
+  CASE entry_type
     WHEN 'Food' THEN 1
     WHEN 'Drink' THEN 2
     WHEN 'Expense' THEN 4
@@ -45,6 +46,7 @@ filtered_tx AS (
   FROM transactions
   WHERE status IN ('COMPLETED', 'APPROVED')
     AND payment_method IN ('CASH', 'CARD', 'EXPENSE')
+    AND (? IS NULL OR TRIM(event_date) = ?)
 ),
 grouped AS (
   SELECT
@@ -131,14 +133,38 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/event-dates" && request.method === "GET") {
+      try {
+        const result = await env.DB.prepare(
+          `SELECT DISTINCT TRIM(event_date) AS event_date
+           FROM transactions
+           WHERE event_date IS NOT NULL
+             AND TRIM(event_date) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+           ORDER BY event_date DESC`
+        ).all();
+
+        const eventDates = (result?.results ?? [])
+          .map((r) => normalizeEventDate(r?.event_date))
+          .filter(Boolean);
+
+        return Response.json({ ok: true, event_dates: eventDates });
+      } catch (err) {
+        return Response.json({ ok: false, error: "Failed to load event dates" }, { status: 500 });
+      }
+    }
+
     if (url.pathname === "/api/reports" && request.method === "GET") {
       try {
         const reportType = url.searchParams.get("type") === "totals" ? "totals" : "items";
+        const eventDateFilter = normalizeEventDate(url.searchParams.get("event_date"));
         const sql = reportType === "totals" ? TOTALS_REPORT_SQL : ITEMS_REPORT_SQL;
-        const result = await env.DB.prepare(sql).all();
+        const result = await env.DB.prepare(sql)
+          .bind(eventDateFilter, eventDateFilter)
+          .all();
         return Response.json({
           ok: true,
           type: reportType,
+          event_date: eventDateFilter,
           rows: result?.results ?? [],
         });
       } catch (err) {
@@ -204,3 +230,4 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+```[cite: 7]
