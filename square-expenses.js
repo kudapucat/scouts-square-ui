@@ -79,10 +79,7 @@ export function initExpenses({
       const qty = existing ? existing.qty : 0;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `item-btn${qty > 0 ? " donation-btn" : ""}`;
-      btn.innerHTML = qty > 0
-        ? `<span>${item.name}</span><span class="donation-tag">In order: ${qty}</span>`
-        : `<span>${item.name}</span><span class="price">Tap to add</span>`;
+      btn.className = `item-btn${qty > 0 ? " donation-btn" : ""}`; btn.innerHTML = qty > 0 ? `<span>${item.name}</span><span class="donation-tag">In order: ${qty}</span>` : `<span>${item.name}</span><span class="price">Tap to add</span>`;
       btn.addEventListener("click", () => {
         clearSaleItemsFromCart();
         const current = cart.get(item.id);
@@ -197,7 +194,7 @@ export function initExpenses({
     }
 
     resetOrderState();
-    setStatus(`Expense recorded for ${chosenDate} (${summary}: ${formatMoney(negativeTotalCents)}).`);
+    setStatus(`Expense recorded for ${chosenDate} (${summary}:${formatMoney(negativeTotalCents)}).`);
   });
 
   return {
