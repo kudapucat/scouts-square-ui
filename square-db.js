@@ -115,6 +115,7 @@
     currencyCode = "AUD",
     items = null,
     status = "COMPLETED",
+    eventDate = null,
   }) {
     const normalizedExpenseCents = -Math.abs(Number(totalCents) || 0);
     return logTransaction({
@@ -127,7 +128,19 @@
       square_transaction_id: null,
       error_code: null,
       items,
+      event_date: eventDate,
     });
+  }
+
+  async function getLatestEventDate() {
+    try {
+      const response = await fetch("/api/latest-event-date");
+      if (!response.ok) return null;
+      const data = await response.json().catch(() => null);
+      return typeof data?.event_date === "string" && data.event_date ? data.event_date : null;
+    } catch {
+      return null;
+    }
   }
 
   window.SquareDB = {
@@ -139,5 +152,6 @@
     logCashSale,
     logCardSale,
     logExpense,
+    getLatestEventDate,
   };
 })();

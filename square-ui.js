@@ -35,6 +35,7 @@ const unlockedPanels = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
 let expenseCentsBuffer = 0;
+let latestDbEventDate = null;
 let pendingCashTx = null;
 let pinBuffer = "";
 let pendingProtectedTab = null;
@@ -42,10 +43,47 @@ let pendingProtectedTab = null;
 let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
 let reportRadioInputs, reportStatus, reportTableWrap;
-let expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
+let expenseEventDate, expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
 let expensePinModal, expensePinDisplay, expensePinKeypadGrid, expensePinError, cancelExpensePinBtn, unlockExpensePinBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
 let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
+
+function getFallbackLocalDateYMD() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Australia/Melbourne",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  const day = parts.find((p) => p.type === "day")?.value;
+  return `${year}-${month}-${day}`;
+}
+
+function isValidYMD(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return false;
+  }
+  const [year, month, day] = value.trim().split("-").map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day
+  );
+}
+
+async function syncExpenseDateFromDatabase(forceRefresh = false) {
+  if (!expenseEventDate) return;
+  if (!latestDbEventDate || forceRefresh) {
+    const dbDate = await window.SquareDB?.getLatestEventDate?.();
+    if (isValidYMD(dbDate)) {
+      latestDbEventDate = dbDate;
+    }
+  }
+  expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
+}
 
 function formatMoney(cents) {
   const sign = cents < 0 ? "-" : "";
@@ -340,6 +378,9 @@ function resetExpenseState() {
   clearExpenseItemsFromCart();
   expenseCentsBuffer = 0;
   expenseError.textContent = "";
+  if (expenseEventDate) {
+    expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
+  }
   renderExpenseItems();
   renderExpenseKeypadDisplay();
 }
@@ -395,6 +436,9 @@ function resetOrderState() {
   expenseCentsBuffer = 0;
   pendingCashTx = null;
   closeChangeModal();
+  if (expenseEventDate) {
+    expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
+  }
   renderExpenseItems();
   renderExpenseKeypadDisplay();
   renderOrder();
@@ -538,7 +582,9 @@ function initTabs() {
     for (const panel of panels) {
       panel.hidden = panel.id !== targetId;
     }
-    if (targetId === "panelReports") {
+    if (targetId === "panelExpenses") {
+      syncExpenseDateFromDatabase(true);
+    } else if (targetId === "panelReports") {
       loadSelectedReport();
     }
   }
@@ -619,6 +665,7 @@ document.addEventListener("DOMContentLoaded", () => {
   reportRadioInputs     = document.querySelectorAll('input[name="reportType"]');
   reportStatus          = document.getElementById("reportStatus");
   reportTableWrap       = document.getElementById("reportTableWrap");
+  expenseEventDate      = document.getElementById("expenseEventDate");
   expenseKeypadDisplay  = document.getElementById("expenseKeypadDisplay");
   expenseKeypadGrid     = document.getElementById("expenseKeypadGrid");
   expenseError          = document.getElementById("expenseError");
@@ -652,6 +699,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  expenseEventDate.addEventListener("change", () => {
+    expenseError.textContent = "";
+    if (!expenseEventDate.value) {
+      expenseEventDate.value = latestDbEventDate || getFallbackLocalDateYMD();
+    }
+  });
+
   expenseKeypadGrid.addEventListener("click", (e) => {
     const btn = e.target.closest(".key-btn");
     if (!btn) return;
@@ -684,7 +738,7 @@ document.addEventListener("DOMContentLoaded", () => {
     statusMsg.textContent = "Expense cleared.";
   });
 
-  recordExpenseBtn.addEventListener("click", () => {
+  recordExpenseBtn.addEventListener("click", async () => {
     if (!hasExpenseCartItems()) {
       expenseError.textContent = "Select at least one expense item.";
       return;
@@ -693,22 +747,32 @@ document.addEventListener("DOMContentLoaded", () => {
       expenseError.textContent = "Enter a cost above $0.00.";
       return;
     }
+    const chosenDate = expenseEventDate?.value?.trim() || "";
+    if (!isValidYMD(chosenDate)) {
+      expenseError.textContent = "Select a valid event date.";
+      return;
+    }
 
     const negativeTotalCents = -Math.abs(expenseCentsBuffer);
     const items = getOrderItemsSnapshot();
     const summary = items.map((i) => `${i.name} x${i.qty}`).join(", ");
 
     if (window.SquareDB?.logExpense) {
-      window.SquareDB.logExpense({
+      await window.SquareDB.logExpense({
         totalCents: negativeTotalCents,
         currencyCode: "AUD",
         items,
-        status: "COMPLETED"
+        status: "COMPLETED",
+        eventDate: chosenDate
       });
     }
 
+    if (!latestDbEventDate || chosenDate > latestDbEventDate) {
+      latestDbEventDate = chosenDate;
+    }
+
     resetOrderState();
-    statusMsg.textContent = `Expense recorded (${summary}: ${formatMoney(negativeTotalCents)}).`;
+    statusMsg.textContent = `Expense recorded for ${chosenDate} (${summary}: ${formatMoney(negativeTotalCents)}).`;
   });
 
   orderList.addEventListener("click", (e) => {
@@ -824,6 +888,7 @@ document.addEventListener("DOMContentLoaded", () => {
   renderItems();
   renderExpenseItems();
   renderExpenseKeypadDisplay();
+  syncExpenseDateFromDatabase(true);
   renderOrder();
   handleSquareCallback({
     onApproved: (callbackData) => {

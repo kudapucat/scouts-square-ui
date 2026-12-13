@@ -17,31 +17,70 @@ GROUP BY
   entry_type,
   item_name
 ORDER BY
-  entry_type ASC,
+    CASE entry_type
+    WHEN 'Food' THEN 1
+    WHEN 'Drink' THEN 2
+    WHEN 'Expense' THEN 4
+    ELSE 3
+  END ASC,
   total_qty DESC,
   item_name ASC
 `;
 
 const TOTALS_REPORT_SQL = `
+WITH categories (sort_order, category) AS (
+  VALUES
+    (1, 'Cash Sales'),
+    (2, 'Square Sales'),
+    (3, 'Expenses')
+),
+filtered_tx AS (
+  SELECT
+    CASE
+      WHEN payment_method = 'CASH' THEN 'Cash Sales'
+      WHEN payment_method = 'CARD' THEN 'Square Sales'
+      WHEN payment_method = 'EXPENSE' THEN 'Expenses'
+    END AS category,
+    total_cents
+  FROM transactions
+  WHERE status IN ('COMPLETED', 'APPROVED')
+    AND payment_method IN ('CASH', 'CARD', 'EXPENSE')
+),
+grouped AS (
+  SELECT
+    c.sort_order,
+    c.category,
+    COUNT(t.total_cents) AS transaction_count,
+    COALESCE(SUM(t.total_cents), 0) AS total_cents
+  FROM categories c
+  LEFT JOIN filtered_tx t
+    ON t.category = c.category
+  GROUP BY
+    c.sort_order,
+    c.category
+)
 SELECT
-  CASE
-    WHEN payment_method = 'CASH' THEN 'Cash Sales'
-    WHEN payment_method = 'CARD' THEN 'Square Sales'
-    WHEN payment_method = 'EXPENSE' THEN 'Expenses'
-    ELSE payment_method
-  END AS category,
-  COUNT(*) AS transaction_count,
-  ROUND(SUM(total_cents) / 100.0, 2) AS Total
-FROM transactions
-WHERE status IN ('COMPLETED', 'APPROVED')
-GROUP BY category
-ORDER BY
-  CASE category
-    WHEN 'Cash Sales' THEN 1
-    WHEN 'Square Sales' THEN 2
-    WHEN 'Expenses' THEN 3
-    ELSE 4
-  END
+  category,
+  transaction_count,
+  ROUND(total_cents / 100.0, 2) AS Total
+FROM (
+  SELECT
+    sort_order,
+    category,
+    transaction_count,
+    total_cents
+  FROM grouped
+
+  UNION ALL
+
+  SELECT
+    4 AS sort_order,
+    'Total' AS category,
+    COALESCE(SUM(transaction_count), 0) AS transaction_count,
+    COALESCE(SUM(total_cents), 0) AS total_cents
+  FROM grouped
+)
+ORDER BY sort_order
 `;
 
 function getLocalDateYMD(timeZone = "Australia/Melbourne") {
@@ -76,6 +115,21 @@ function normalizeEventDate(rawValue) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/latest-event-date" && request.method === "GET") {
+      try {
+        const row = await env.DB.prepare(
+          `SELECT MAX(event_date) AS max_event_date
+           FROM transactions
+           WHERE event_date IS NOT NULL
+             AND TRIM(event_date) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`
+        ).first();
+        const latestDate = normalizeEventDate(row?.max_event_date);
+        return Response.json({ ok: true, event_date: latestDate });
+      } catch (err) {
+        return Response.json({ ok: false, error: "Failed to fetch latest event date" }, { status: 500 });
+      }
+    }
 
     if (url.pathname === "/api/reports" && request.method === "GET") {
       try {
