@@ -55,7 +55,7 @@ export function handleTapCardClick({ getTotalCents, onStatus }) {
   return result;
 }
 
-export function handleSquareCallback({ onApproved, onStatus } = {}) {
+export function handleSquareCallback({ onApproved, onNonApproved, onStatus } = {}) {
   const params = new URLSearchParams(window.location.search);
   const rawData = params.get("data");
   if (!rawData) return;
@@ -69,8 +69,13 @@ export function handleSquareCallback({ onApproved, onStatus } = {}) {
       if (typeof onStatus === "function") {
         onStatus(`Card payment approved (${result.transaction_id || "completed"}).`);
       }
-    } else if (typeof onStatus === "function") {
-      onStatus(`Card payment not completed (${result.error_code || result.status || "cancelled"}).`);
+    } else {
+      if (typeof onNonApproved === "function") {
+        onNonApproved(result);
+      }
+      if (typeof onStatus === "function") {
+        onStatus(`Card payment not completed (${result.error_code || result.status || "cancelled"}).`);
+      }
     }
   } catch {
     if (typeof onStatus === "function") {

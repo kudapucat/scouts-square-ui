@@ -387,8 +387,8 @@ function finalizeCashSale({ keptChange }) {
     tapCardBtn.addEventListener("click", () => {
       const totalCents = getTotalCents();
       const items = getOrderItemsSnapshot();
-	  const isDebug = new URLSearchParams(window.location.search).has("debug");
-	  
+      const isDebug = new URLSearchParams(window.location.search).has("debug");
+
       const result = handleTapCardClick({
         getTotalCents,
         onStatus: (msg) => {
@@ -403,16 +403,9 @@ function finalizeCashSale({ keptChange }) {
           items
         });
         if (!isDebug) {
-          const closeTimer = window.setTimeout(() => {
+          window.setTimeout(() => {
             window.close();
           }, 1500);
-		  const cancelClose = () => {
-            window.clearTimeout(closeTimer);
-            document.removeEventListener("visibilitychange", cancelClose);
-            window.removeEventListener("blur", cancelClose);
-          };
-		  document.addEventListener("visibilitychange", cancelClose);
-          window.addEventListener("blur", cancelClose);
         }
       }
     });
@@ -458,8 +451,35 @@ function finalizeCashSale({ keptChange }) {
             totalCents,
             currencyCode: pending?.currencyCode || "AUD",
             squareTransactionId,
+            errorCode: null,
             items: pending?.items || getOrderItemsSnapshot(),
             status: "APPROVED"
+          });
+        }
+
+        window.SquareDB?.clearPendingCardTransaction?.();
+        resetOrderState();
+      },
+      onNonApproved: (callbackData) => {
+        const pending = window.SquareDB?.getPendingCardTransaction?.();
+        const totalCents =
+          pending?.totalCents ??
+          (Number.isInteger(callbackData?.totalCents) ? callbackData.totalCents : getTotalCents());
+        const rawErrorCode = callbackData?.error_code || callbackData?.errorCode || null;
+        const normalizedError = String(rawErrorCode || "").toLowerCase();
+        const isCancel =
+          !rawErrorCode ||
+          normalizedError.includes("cancel") ||
+          String(callbackData?.status || "").toLowerCase().includes("cancel");
+
+        if (window.SquareDB?.logCardSale) {
+          window.SquareDB.logCardSale({
+            totalCents,
+            currencyCode: pending?.currencyCode || "AUD",
+            squareTransactionId: null,
+            errorCode: rawErrorCode,
+            items: pending?.items || getOrderItemsSnapshot(),
+            status: isCancel ? "CANCELLED" : "FAILED"
           });
         }
 

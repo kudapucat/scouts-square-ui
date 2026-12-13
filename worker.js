@@ -42,6 +42,7 @@ export default {
         const changeCents = Number.isInteger(body.change_cents) ? body.change_cents : null;
         const currencyCode = String(body.currency_code || "AUD");
         const squareTxId = body.square_transaction_id ? String(body.square_transaction_id) : null;
+        const errorCode = body.error_code ? String(body.error_code) : null;
         const itemsJson = body.items ? JSON.stringify(body.items) : null;
         const eventDate = normalizeEventDate(body.event_date) ?? getLocalDateYMD("Australia/Melbourne");
 
@@ -54,9 +55,10 @@ export default {
             change_cents,
             currency_code,
             square_transaction_id,
+            error_code,
             items_json,
             event_date
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
           .bind(
             paymentMethod,
@@ -66,6 +68,7 @@ export default {
             changeCents,
             currencyCode,
             squareTxId,
+            errorCode,
             itemsJson,
             eventDate
           )

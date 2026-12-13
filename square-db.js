@@ -1,3 +1,4 @@
+
 (() => {
   const PENDING_CARD_KEY = "square_pending_card_tx_v1";
 
@@ -84,6 +85,7 @@
     totalCents,
     currencyCode = "AUD",
     squareTransactionId = null,
+    errorCode = null,
     items = null,
     status = "APPROVED",
   }) {
@@ -95,6 +97,7 @@
       change_cents: null,
       currency_code: currencyCode,
       square_transaction_id: squareTransactionId,
+      error_code: errorCode,
       items,
     });
   }
