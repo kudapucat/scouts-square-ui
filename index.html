@@ -11,22 +11,90 @@
 <body>
   <div class="layout">
     <div class="left-column">
-      <section class="panel">
-        <h1>Items</h1>
-        <div id="foodGrid" class="items-grid"></div>
+      <div class="tab-group" role="group" aria-label="Sales">
+        <div class="tab-group-caption">Sales</div>
 
-        <h3 class="section-heading">Drinks</h3>
-        <div id="drinksGrid" class="items-grid"></div>
-      </section>
-
-      <div id="cashSection" class="panel cash-section">
-        <div class="cash-header">
-          <span class="cash-label">Pay by Cash (Toggle Coins + 1 Round-Up)</span>
-          <span id="tenderedSummary" class="tendered-summary">Tendered: $0.00</span>
+        <div class="tab-list" role="tablist" aria-label="Sales sections">
+          <button
+            id="tabSales"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panelSales"
+            data-tab-target="panelSales"
+          >
+            Sales
+          </button>
+          <button
+            id="tabExpenses"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panelExpenses"
+            data-tab-target="panelExpenses"
+          >
+            Expenses
+          </button>
         </div>
-        <div id="cashGrid" class="cash-grid"></div>
-        <div class="tender-action">
-          <button id="tenderCashBtn" class="tender-btn" type="button" disabled>Tender cash</button>
+
+        <div id="panelSales" class="tab-panel" role="tabpanel" aria-labelledby="tabSales">
+          <div class="tab-stack">
+            <section class="panel">
+              <h1>Food</h1>
+              <div id="foodGrid" class="items-grid"></div>
+
+              <h1>Drinks</h1>
+              <div id="drinksGrid" class="items-grid"></div>
+            </section>
+
+            <div id="cashSection" class="panel cash-section">
+              <div class="cash-header">
+                <span class="cash-label">Pay by Cash (Toggle Coins + 1 Round-Up)</span>
+                <span id="tenderedSummary" class="tendered-summary">Tendered: $0.00</span>
+              </div>
+              <div id="cashGrid" class="cash-grid"></div>
+              <div class="tender-action">
+                <button id="tenderCashBtn" class="tender-btn" type="button" disabled>Tender cash</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panelExpenses" class="tab-panel" role="tabpanel" aria-labelledby="tabExpenses" hidden>
+          <div class="tab-stack">
+            <section class="panel">
+              <h1>Expenses</h1>
+              <div id="expenseItemsGrid" class="items-grid"></div>
+            </section>
+
+            <section class="panel">
+              <h2>Expense Cost</h2>
+              <div id="expenseKeypadDisplay" class="keypad-display">-$0.00</div>
+              <div id="expenseError" class="input-error"></div>
+
+              <div id="expenseKeypadGrid" class="keypad-grid">
+                <button type="button" class="key-btn" data-digit="1">1</button>
+                <button type="button" class="key-btn" data-digit="2">2</button>
+                <button type="button" class="key-btn" data-digit="3">3</button>
+                <button type="button" class="key-btn" data-digit="4">4</button>
+                <button type="button" class="key-btn" data-digit="5">5</button>
+                <button type="button" class="key-btn" data-digit="6">6</button>
+                <button type="button" class="key-btn" data-digit="7">7</button>
+                <button type="button" class="key-btn" data-digit="8">8</button>
+                <button type="button" class="key-btn" data-digit="9">9</button>
+                <button type="button" class="key-btn key-utility" data-action="clear">Clear</button>
+                <button type="button" class="key-btn" data-digit="0">0</button>
+                <button type="button" class="key-btn key-utility" data-action="backspace">⌫</button>
+              </div>
+
+              <div class="actions">
+                <button id="clearExpenseBtn" class="secondary-btn" type="button">Clear</button>
+                <button id="recordExpenseBtn" class="primary-btn" type="button">Record Expense</button>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -87,6 +155,5 @@
       </div>
     </div>
   </div>
-
 </body>
 </html>

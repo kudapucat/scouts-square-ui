@@ -1,61 +1,89 @@
 import { handleSquareCallback, handleTapCardClick } from "./square-tx.js";
 
 const FOOD_ITEMS = [
-    { id: "sausage", name: "Sausage", priceCents: 350 },
-    { id: "sausage-and-onion", name: "Sausage and Onion", priceCents: 350 },
-    { id: "onion-in-bread", name: "Onion in Bread", priceCents: 200 },
-    { id: "donation", name: "Donation", priceCents: null }
+  { id: "sausage", name: "Sausage", priceCents: 350 },
+  { id: "sausage-and-onion", name: "Sausage and Onion", priceCents: 350 },
+  { id: "onion-in-bread", name: "Onion in Bread", priceCents: 200 },
+  { id: "donation", name: "Donation", priceCents: null }
 ];
 
 const DRINK_ITEMS = [
-	{ id: "solo", name: "Solo", priceCents: 200 },
-	{ id: "pepsi-max", name: "Pepsi Max", priceCents: 200 },
-	{ id: "lemonade", name: "Lemonade", priceCents: 200 },
-	{ id: "water", name: "Water", priceCents: 200 }
+  { id: "solo", name: "Solo", priceCents: 200 },
+  { id: "pepsi-max", name: "Pepsi Max", priceCents: 200 },
+  { id: "lemonade", name: "Lemonade", priceCents: 200 },
+  { id: "water", name: "Water", priceCents: 200 }
 ];
 
-const MAX_DONATION_CENTS = 999999; // Up to $9,999.99
+const EXPENSE_ITEMS = [
+  { id: "sausages", name: "Sausages" },
+  { id: "drinks-30-pk", name: "Drinks 30 pk" },
+  { id: "drinks-24-pk", name: "Drinks 24 pk" },
+  { id: "serviettes", name: "Serviettes" },
+  { id: "foil-trays", name: "Foil trays" },
+  { id: "garbage-bags", name: "Garbage bags" }
+];
+
+const MAX_DONATION_CENTS = 999999;
+const MAX_EXPENSE_CENTS = 999999;
 
 const cart = new Map();
 const selectedCoins = new Set();
+const selectedExpenseIds = new Set();
 let selectedRoundUpId = null;
 let donationCentsBuffer = 0;
+let expenseCentsBuffer = 0;
 let pendingCashTx = null;
 
-let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
+let foodGrid, drinksGrid, expenseItemsGrid, orderList, orderTotal, clearBtn, tapCardBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
+let expenseKeypadDisplay, expenseKeypadGrid, expenseError, clearExpenseBtn, recordExpenseBtn;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
 let changeModal, changeAmount, modalBreakdown, keepChangeBtn, completeCashBtn;
 
 function formatMoney(cents) {
-	return `$${(cents / 100).toFixed(2)}`;
+  const sign = cents < 0 ? "-" : "";
+  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
 function getTotalCents() {
-	let totalCents = 0;
-	for (const entry of cart.values()) {
-		totalCents += entry.priceCents * entry.qty;
-	}
-	return totalCents;
+  let totalCents = 0;
+  for (const entry of cart.values()) {
+    totalCents += entry.priceCents * entry.qty;
+  }
+  return totalCents;
 }
 
 function getOrderItemsSnapshot() {
-	const items = [];
-	for (const entry of cart.values()) {
-		items.push({
-			id: entry.id,
-			name: entry.name,
-			price_cents: entry.priceCents,
-			qty: entry.qty,
-			line_total_cents: entry.priceCents * entry.qty
-		});
-	}
-	return items;
+  const items = [];
+  for (const entry of cart.values()) {
+    items.push({
+      id: entry.id,
+      name: entry.name,
+      price_cents: entry.priceCents,
+      qty: entry.qty,
+      line_total_cents: entry.priceCents * entry.qty
+    });
+  }
+  return items;
+}
+
+function getSelectedExpenseItemsSnapshot(negativeTotalCents) {
+  const names = EXPENSE_ITEMS
+    .filter((item) => selectedExpenseIds.has(item.id))
+    .map((item) => item.name);
+
+  return names.map((name, index) => ({
+    id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    name,
+    price_cents: index === 0 ? negativeTotalCents : 0,
+    qty: 1,
+    line_total_cents: index === 0 ? negativeTotalCents : 0
+  }));
 }
 
 function roundUpToStep(cents, stepCents) {
-	if (cents <= 0) return 0;
-	return Math.ceil(cents / stepCents) * stepCents;
+  if (cents <= 0) return 0;
+  return Math.ceil(cents / stepCents) * stepCents;
 }
 
 function getCashOptions(totalCents) {
@@ -159,6 +187,40 @@ function renderCashButtons(totalCents) {
 
 function renderKeypadDisplay() {
   keypadDisplay.textContent = formatMoney(donationCentsBuffer);
+}
+
+function renderExpenseKeypadDisplay() {
+  expenseKeypadDisplay.textContent = formatMoney(-expenseCentsBuffer);
+}
+
+function renderExpenseItems() {
+  expenseItemsGrid.innerHTML = "";
+  for (const item of EXPENSE_ITEMS) {
+    const isSelected = selectedExpenseIds.has(item.id);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cash-btn${isSelected ? " selected" : ""}`;
+    btn.setAttribute("aria-pressed", String(isSelected));
+    btn.innerHTML = `<span>${item.name}</span>`;
+    btn.addEventListener("click", () => {
+      if (selectedExpenseIds.has(item.id)) {
+        selectedExpenseIds.delete(item.id);
+      } else {
+        selectedExpenseIds.add(item.id);
+      }
+      expenseError.textContent = "";
+      renderExpenseItems();
+    });
+    expenseItemsGrid.appendChild(btn);
+  }
+}
+
+function resetExpenseState() {
+  selectedExpenseIds.clear();
+  expenseCentsBuffer = 0;
+  expenseError.textContent = "";
+  renderExpenseItems();
+  renderExpenseKeypadDisplay();
 }
 
 function openDonationModal() {
@@ -313,28 +375,113 @@ function resolveCallbackTotalCents(pending, callbackData) {
   return getTotalCents();
 }
 
+function initTabs() {
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+  function activateTab(selectedTab) {
+    const targetId = selectedTab.dataset.tabTarget;
+    for (const tab of tabs) {
+      const isSelected = tab === selectedTab;
+      tab.setAttribute("aria-selected", String(isSelected));
+      tab.tabIndex = isSelected ? 0 : -1;
+    }
+    for (const panel of panels) {
+      panel.hidden = panel.id !== targetId;
+    }
+  }
+
+  for (const tab of tabs) {
+    tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+    tab.addEventListener("click", () => activateTab(tab));
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  foodGrid          = document.getElementById("foodGrid");
-  drinksGrid        = document.getElementById("drinksGrid");
-  orderList         = document.getElementById("orderList");
-  orderTotal        = document.getElementById("orderTotal");
-  clearBtn          = document.getElementById("clearBtn");
-  tapCardBtn        = document.getElementById("tapCardBtn");
-  cashGrid          = document.getElementById("cashGrid");
-  tenderedSummary   = document.getElementById("tenderedSummary");
-  tenderCashBtn     = document.getElementById("tenderCashBtn");
-  statusMsg         = document.getElementById("statusMsg");
-  donationModal     = document.getElementById("donationModal");
-  keypadDisplay     = document.getElementById("keypadDisplay");
-  keypadGrid        = document.getElementById("keypadGrid");
-  donationError     = document.getElementById("donationError");
-  cancelDonationBtn = document.getElementById("cancelDonationBtn");
-  addDonationBtn    = document.getElementById("addDonationBtn");
-  changeModal       = document.getElementById("changeModal");
-  changeAmount      = document.getElementById("changeAmount");
-  modalBreakdown    = document.getElementById("modalBreakdown");
-  keepChangeBtn     = document.getElementById("keepChangeBtn");
-  completeCashBtn   = document.getElementById("completeCashBtn");
+  foodGrid             = document.getElementById("foodGrid");
+  drinksGrid           = document.getElementById("drinksGrid");
+  expenseItemsGrid     = document.getElementById("expenseItemsGrid");
+  orderList            = document.getElementById("orderList");
+  orderTotal           = document.getElementById("orderTotal");
+  clearBtn             = document.getElementById("clearBtn");
+  tapCardBtn           = document.getElementById("tapCardBtn");
+  cashGrid             = document.getElementById("cashGrid");
+  tenderedSummary      = document.getElementById("tenderedSummary");
+  tenderCashBtn        = document.getElementById("tenderCashBtn");
+  statusMsg            = document.getElementById("statusMsg");
+  expenseKeypadDisplay = document.getElementById("expenseKeypadDisplay");
+  expenseKeypadGrid    = document.getElementById("expenseKeypadGrid");
+  expenseError         = document.getElementById("expenseError");
+  clearExpenseBtn      = document.getElementById("clearExpenseBtn");
+  recordExpenseBtn     = document.getElementById("recordExpenseBtn");
+  donationModal        = document.getElementById("donationModal");
+  keypadDisplay        = document.getElementById("keypadDisplay");
+  keypadGrid           = document.getElementById("keypadGrid");
+  donationError        = document.getElementById("donationError");
+  cancelDonationBtn    = document.getElementById("cancelDonationBtn");
+  addDonationBtn       = document.getElementById("addDonationBtn");
+  changeModal          = document.getElementById("changeModal");
+  changeAmount         = document.getElementById("changeAmount");
+  modalBreakdown       = document.getElementById("modalBreakdown");
+  keepChangeBtn        = document.getElementById("keepChangeBtn");
+  completeCashBtn      = document.getElementById("completeCashBtn");
+
+  initTabs();
+
+  expenseKeypadGrid.addEventListener("click", (e) => {
+    const btn = e.target.closest(".key-btn");
+    if (!btn) return;
+    expenseError.textContent = "";
+
+    if (btn.dataset.digit !== undefined) {
+      const digit = Number(btn.dataset.digit);
+      const nextCents = expenseCentsBuffer * 10 + digit;
+      if (nextCents > MAX_EXPENSE_CENTS) {
+        expenseError.textContent = `Maximum amount is ${formatMoney(-MAX_EXPENSE_CENTS)}.`;
+        return;
+      }
+      expenseCentsBuffer = nextCents;
+      renderExpenseKeypadDisplay();
+    } else if (btn.dataset.action === "backspace") {
+      expenseCentsBuffer = Math.floor(expenseCentsBuffer / 10);
+      renderExpenseKeypadDisplay();
+    } else if (btn.dataset.action === "clear") {
+      expenseCentsBuffer = 0;
+      renderExpenseKeypadDisplay();
+    }
+  });
+
+  clearExpenseBtn.addEventListener("click", () => {
+    resetExpenseState();
+    statusMsg.textContent = "Expense cleared.";
+  });
+
+  recordExpenseBtn.addEventListener("click", () => {
+    if (selectedExpenseIds.size === 0) {
+      expenseError.textContent = "Select at least one expense item.";
+      return;
+    }
+    if (expenseCentsBuffer <= 0) {
+      expenseError.textContent = "Enter a cost above $0.00.";
+      return;
+    }
+
+    const negativeTotalCents = -Math.abs(expenseCentsBuffer);
+    const items = getSelectedExpenseItemsSnapshot(negativeTotalCents);
+    const labels = items.map((i) => i.name).join(", ");
+
+    if (window.SquareDB?.logExpense) {
+      window.SquareDB.logExpense({
+        totalCents: negativeTotalCents,
+        currencyCode: "AUD",
+        items,
+        status: "COMPLETED"
+      });
+    }
+
+    resetExpenseState();
+    statusMsg.textContent = `Expense recorded (${labels}: ${formatMoney(negativeTotalCents)}).`;
+  });
 
   orderList.addEventListener("click", (e) => {
     const btn = e.target.closest(".qty-btn");
@@ -446,6 +593,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   renderItems();
+  renderExpenseItems();
+  renderExpenseKeypadDisplay();
   renderOrder();
   handleSquareCallback({
     onApproved: (callbackData) => {

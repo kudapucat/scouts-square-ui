@@ -110,6 +110,26 @@
     });
   }
 
+  async function logExpense({
+    totalCents,
+    currencyCode = "AUD",
+    items = null,
+    status = "COMPLETED",
+  }) {
+    const normalizedExpenseCents = -Math.abs(Number(totalCents) || 0);
+    return logTransaction({
+      payment_method: "EXPENSE",
+      status,
+      total_cents: normalizedExpenseCents,
+      tendered_cents: null,
+      change_cents: null,
+      currency_code: currencyCode,
+      square_transaction_id: null,
+      error_code: null,
+      items,
+    });
+  }
+
   window.SquareDB = {
     toCents,
     savePendingCardTransaction,
@@ -118,5 +138,6 @@
     logTransaction,
     logCashSale,
     logCardSale,
+    logExpense,
   };
 })();

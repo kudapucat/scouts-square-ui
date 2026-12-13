@@ -35,7 +35,13 @@ export default {
       try {
         const body = await request.json();
 
-        const paymentMethod = body.payment_method === "CASH" ? "CASH" : "CARD";
+        let paymentMethod = "CARD";
+        if (body.payment_method === "CASH") {
+          paymentMethod = "CASH";
+        } else if (body.payment_method === "EXPENSE") {
+          paymentMethod = "EXPENSE";
+        }
+
         const status = String(body.status || "UNKNOWN");
         const totalCents = Number.isInteger(body.total_cents) ? body.total_cents : 0;
         const tenderedCents = Number.isInteger(body.tendered_cents) ? body.tendered_cents : null;
