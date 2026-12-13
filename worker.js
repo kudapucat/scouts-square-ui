@@ -114,6 +114,81 @@ function normalizeEventDate(rawValue) {
   return isValidCalendarDate ? trimmed : null;
 }
 
+async function buildHourlySalesComparison(env, eventDateFilter) {
+  let currentDate = normalizeEventDate(eventDateFilter);
+
+  if (!currentDate) {
+    const latestRow = await env.DB.prepare(
+      `SELECT MAX(TRIM(event_date)) AS max_event_date
+       FROM transactions
+       WHERE event_date IS NOT NULL
+         AND TRIM(event_date) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`
+    ).first();
+    currentDate = normalizeEventDate(latestRow?.max_event_date) ?? getLocalDateYMD("Australia/Melbourne");
+  }
+
+  const prevRowsResult = await env.DB.prepare(
+    `SELECT DISTINCT TRIM(event_date) AS event_date
+     FROM transactions
+     WHERE event_date IS NOT NULL
+       AND TRIM(event_date) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+       AND TRIM(event_date) < ?
+     ORDER BY TRIM(event_date) DESC
+     LIMIT 3`
+  )
+    .bind(currentDate)
+    .all();
+
+  const previousDates = (prevRowsResult?.results ?? [])
+    .map((r) => normalizeEventDate(r?.event_date))
+    .filter(Boolean);
+
+  const targetDates = [currentDate, ...previousDates];
+  const placeholders = targetDates.map(() => "?").join(", ");
+
+  const hourlyRowsResult = await env.DB.prepare(
+    `SELECT
+       TRIM(event_date) AS event_date,
+       CAST(strftime('%H', datetime(created_at, '+11 hours')) AS INTEGER) AS hour_num,
+       ROUND(COALESCE(SUM(total_cents), 0) / 100.0, 2) AS total_dollars
+     FROM transactions
+     WHERE status IN ('COMPLETED', 'APPROVED')
+       AND payment_method IN ('CASH', 'CARD')
+       AND TRIM(event_date) IN (${placeholders})
+       AND CAST(strftime('%H', datetime(created_at, '+11 hours')) AS INTEGER) BETWEEN 8 AND 17
+     GROUP BY
+       TRIM(event_date),
+       hour_num`
+  )
+    .bind(...targetDates)
+    .all();
+
+  const series = targetDates.map((dateStr) => {
+    const hours = {};
+    for (let h = 8; h <= 17; h++) {
+      hours[h] = 0;
+    }
+    for (const row of hourlyRowsResult?.results ?? []) {
+      if (normalizeEventDate(row?.event_date) === dateStr) {
+        const h = Number(row?.hour_num);
+        if (h >= 8 && h <= 17) {
+          hours[h] = Number(row?.total_dollars) || 0;
+        }
+      }
+    }
+    return {
+      event_date: dateStr,
+      hours,
+    };
+  });
+
+  return {
+    current_date: currentDate,
+    previous_dates: previousDates,
+    series,
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -161,11 +236,17 @@ export default {
         const result = await env.DB.prepare(sql)
           .bind(eventDateFilter, eventDateFilter)
           .all();
+
+        const hourly = reportType === "totals"
+          ? await buildHourlySalesComparison(env, eventDateFilter)
+          : null;
+
         return Response.json({
           ok: true,
           type: reportType,
           event_date: eventDateFilter,
           rows: result?.results ?? [],
+          hourly,
         });
       } catch (err) {
         return Response.json({ ok: false, error: "Failed to load report" }, { status: 500 });

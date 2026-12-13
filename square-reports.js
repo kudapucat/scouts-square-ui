@@ -1,6 +1,15 @@
 const PROTECTED_PIN = "1234";
 const PIN_LENGTH = 4;
 const PROTECTED_PANELS = new Set(["panelExpenses", "panelReports"]);
+const CHART_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const CURRENT_DAY_COLOR = "#2563eb";
+const PREV_DAY_COLORS = ["#9ca3af", "#cbd5e1", "#e5e7eb"];
+
+function formatHourLabel(hour) {
+  if (hour === 12) return "12pm";
+  if (hour > 12) return `${hour - 12}pm`;
+  return `${hour}am`;
+}
 
 export function initReports({
   els,
@@ -94,8 +103,7 @@ export function initReports({
 
   function renderReportRows(rows) {
     if (!Array.isArray(rows) || rows.length === 0) {
-      reportTableWrap.innerHTML = `<p class="status">No matching rows found.</p>`;
-      return;
+      return `<p class="status">No matching rows found.</p>`;
     }
 
     const columns = Object.keys(rows[0]);
@@ -107,7 +115,133 @@ export function initReports({
       )
       .join("")}</tbody>`;
 
-    reportTableWrap.innerHTML = `<table class="report-table">${thead}${tbody}</table>`;
+    return `<table class="report-table">${thead}${tbody}</table>`;
+  }
+
+  function renderHourlySalesChart(hourlyData) {
+    const currentDate = hourlyData?.current_date || "Selected Day";
+    const previousDates = Array.isArray(hourlyData?.previous_dates) ? hourlyData.previous_dates : [];
+    const seriesList = Array.isArray(hourlyData?.series) ? hourlyData.series : [];
+
+    const seriesByDate = new Map(seriesList.map((s) => [s.event_date, s.hours || {}]));
+
+    const seriesMeta = [
+      {
+        date: currentDate,
+        label: `${currentDate} (Selected)`,
+        color: CURRENT_DAY_COLOR,
+        isCurrent: true,
+      },
+      ...previousDates.map((d, idx) => ({
+        date: d,
+        label: `${d} (Prev ${idx + 1})`,
+        color: PREV_DAY_COLORS[idx] || "#9ca3af",
+        isCurrent: false,
+      })),
+    ];
+
+    let maxDollars = 0;
+    for (const meta of seriesMeta) {
+      const hourMap = seriesByDate.get(meta.date) || {};
+      for (const h of CHART_HOURS) {
+        const val = Number(hourMap[h] ?? hourMap[String(h)] ?? 0);
+        if (Number.isFinite(val) && val > maxDollars) {
+          maxDollars = val;
+        }
+      }
+    }
+    const yMax = maxDollars > 0 ? Math.ceil(maxDollars * 1.15) : 10;
+
+    const svgWidth = 560;
+    const svgHeight = 250;
+    const padLeft = 48;
+    const padRight = 14;
+    const padTop = 14;
+    const padBottom = 32;
+    const plotWidth = svgWidth - padLeft - padRight;
+    const plotHeight = svgHeight - padTop - padBottom;
+
+    const yTicks = 4;
+    let gridLinesSvg = "";
+    for (let i = 0; i <= yTicks; i++) {
+      const ratio = i / yTicks;
+      const tickVal = yMax * (1 - ratio);
+      const y = padTop + ratio * plotHeight;
+      gridLinesSvg += `
+        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
+        <text x="${(padLeft - 6).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">$${Math.round(tickVal)}</text>
+      `;
+    }
+
+    const groupWidth = plotWidth / CHART_HOURS.length;
+    const barCount = Math.max(1, seriesMeta.length);
+    const barGap = 1.5;
+    const innerGroupWidth = Math.max(8, groupWidth - 10);
+    const barWidth = Math.max(3, (innerGroupWidth - barGap * (barCount - 1)) / barCount);
+
+    let barsSvg = "";
+    let xLabelsSvg = "";
+
+    CHART_HOURS.forEach((hour, hIdx) => {
+      const groupStartX = padLeft + hIdx * groupWidth + (groupWidth - innerGroupWidth) / 2;
+
+      // Render grey bars first, then blue current-day bar so it stands out cleanly
+      const orderedMeta = [
+        ...seriesMeta.map((m, idx) => ({ ...m, slotIdx: idx })).filter((m) => !m.isCurrent),
+        ...seriesMeta.map((m, idx) => ({ ...m, slotIdx: idx })).filter((m) => m.isCurrent),
+      ];
+
+      for (const meta of orderedMeta) {
+        const hourMap = seriesByDate.get(meta.date) || {};
+        const val = Number(hourMap[hour] ?? hourMap[String(hour)] ?? 0);
+        const clampedVal = Number.isFinite(val) ? Math.max(0, val) : 0;
+        const barHeight = yMax > 0 ? (clampedVal / yMax) * plotHeight : 0;
+        const x = groupStartX + meta.slotIdx * (barWidth + barGap);
+        const y = padTop + plotHeight - barHeight;
+
+        barsSvg += `
+          <rect
+            x="${x.toFixed(1)}"
+            y="${y.toFixed(1)}"
+            width="${barWidth.toFixed(1)}"
+            height="${barHeight.toFixed(1)}"
+            fill="${meta.color}"
+            rx="1.5"
+          >
+            <title>${escapeHtml(meta.label)} • ${escapeHtml(formatHourLabel(hour))}: $${clampedVal.toFixed(2)}</title>
+          </rect>
+        `;
+      }
+
+      const labelX = padLeft + hIdx * groupWidth + groupWidth / 2;
+      xLabelsSvg += `
+        <text x="${labelX.toFixed(1)}" y="${svgHeight - 10}" text-anchor="middle" font-size="10" fill="#374151" font-weight="600">${escapeHtml(formatHourLabel(hour))}</text>
+      `;
+    });
+
+    const legendHtml = seriesMeta
+      .map(
+        (m) => `
+          <span class="legend-item">
+            <span class="legend-swatch" style="background:${m.color};"></span>
+            <span>${escapeHtml(m.label)}</span>
+          </span>
+        `
+      )
+      .join("");
+
+    return `
+      <div class="hourly-chart-card">
+        <h2 class="hourly-chart-title">Total Sales by Hour (8am – 5pm, Excl. Expenses)</h2>
+        <div class="hourly-chart-legend">${legendHtml}</div>
+        <svg class="hourly-chart-svg" viewBox="0 0 ${svgWidth} ${svgHeight}" role="img" aria-label="Hourly sales comparison chart from 8am to 5pm">
+          ${gridLinesSvg}
+          ${barsSvg}
+          <line x1="${padLeft}" y1="${padTop + plotHeight}" x2="${svgWidth - padRight}" y2="${padTop + plotHeight}" stroke="#9ca3af" stroke-width="1" />
+          ${xLabelsSvg}
+        </svg>
+      </div>
+    `;
   }
 
   async function loadSelectedReport() {
@@ -131,7 +265,9 @@ export function initReports({
       }
 
       reportStatus.textContent = `${reportType === "totals" ? "Totals" : "Items"} report${dateLabel} (${data.rows.length} row${data.rows.length === 1 ? "" : "s"})`;
-      renderReportRows(data.rows);
+      const tableHtml = renderReportRows(data.rows);
+      const chartHtml = reportType === "totals" && data.hourly ? renderHourlySalesChart(data.hourly) : "";
+      reportTableWrap.innerHTML = `${tableHtml}${chartHtml}`;
     } catch {
       reportStatus.textContent = "Network error loading report.";
     }

@@ -161,6 +161,48 @@ h1, h2 {
   font-weight: 700;
   background: #f3f4f6;
 }
+
+/* Hourly Sales Comparison Chart */
+.hourly-chart-card {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e5e7eb;
+}
+.hourly-chart-title {
+  margin: 0 0 0.5rem 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #111827;
+}
+.hourly-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.82rem;
+  color: #374151;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.hourly-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
 .items-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
