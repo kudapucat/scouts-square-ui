@@ -3,7 +3,7 @@ export const EXPENSE_ITEMS = [
   { id: "expense-drinks-30-pk", name: "Drinks 30 pk" },
   { id: "expense-drinks-24-pk", name: "Drinks 24 pk" },
   { id: "expense-serviettes", name: "Serviettes" },
-  { id: "expense-foil-trays", name: "Foil trays" },
+  { id: "expense-foil-trays", name: "Onion" },
   { id: "expense-garbage-bags", name: "Bread" }
 ];
 
