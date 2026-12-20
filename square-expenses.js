@@ -4,7 +4,7 @@ export const EXPENSE_ITEMS = [
   { id: "expense-drinks-24-pk", name: "Drinks 24 pk" },
   { id: "expense-serviettes", name: "Serviettes" },
   { id: "expense-foil-trays", name: "Foil trays" },
-  { id: "expense-garbage-bags", name: "Garbage bags" }
+  { id: "expense-garbage-bags", name: "Bread" }
 ];
 
 const MAX_EXPENSE_CENTS = 999999;
