@@ -3,12 +3,19 @@ const PIN_LENGTH = 4;
 const PROTECTED_PANELS = new Set(["panelExpenses", "panelReports"]);
 const CHART_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 const CURRENT_DAY_COLOR = "#2563eb";
-const PREV_DAY_COLORS = ["#9ca3af", "#cbd5e1", "#e5e7eb"];
+const PREV_DAY_COLORS = ["#9ca3af", "#cbd5e1", "#e5e7eb", "#d1d5db", "#f3f4f6"];
+const MAX_PREV_DAYS = 5;
 
 function formatHourLabel(hour) {
   if (hour === 12) return "12pm";
   if (hour > 12) return `${hour - 12}pm`;
   return `${hour}am`;
+}
+
+function formatShortDate(dateStr) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+  if (!match) return String(dateStr || "");
+  return `${match[3]}/${match[2]}`;
 }
 
 export function initReports({
@@ -28,7 +35,12 @@ export function initReports({
     expensePinError,
     cancelExpensePinBtn,
     unlockExpensePinBtn,
+    currentOrderEl,
   } = els;
+
+  if (currentOrderEl) {
+    currentOrderEl.hidden = true;
+  }
 
   const unlockedPanels = new Set();
   let pinBuffer = "";
@@ -120,7 +132,9 @@ export function initReports({
 
   function renderHourlySalesChart(hourlyData) {
     const currentDate = hourlyData?.current_date || "Selected Day";
-    const previousDates = Array.isArray(hourlyData?.previous_dates) ? hourlyData.previous_dates : [];
+    const previousDates = Array.isArray(hourlyData?.previous_dates)
+      ? hourlyData.previous_dates.slice(0, MAX_PREV_DAYS)
+      : [];
     const seriesList = Array.isArray(hourlyData?.series) ? hourlyData.series : [];
 
     const seriesByDate = new Map(seriesList.map((s) => [s.event_date, s.hours || {}]));
@@ -128,14 +142,14 @@ export function initReports({
     const seriesMeta = [
       {
         date: currentDate,
-        label: `${currentDate} (Selected)`,
+        label: `${formatShortDate(currentDate)} (Selected)`,
         color: CURRENT_DAY_COLOR,
         isCurrent: true,
       },
       ...previousDates.map((d, idx) => ({
         date: d,
-        label: `${d} (Prev ${idx + 1})`,
-        color: PREV_DAY_COLORS[idx] || "#9ca3af",
+        label: formatShortDate(d),
+        color: PREV_DAY_COLORS[idx] || "#e5e7eb",
         isCurrent: false,
       })),
     ];
@@ -152,7 +166,7 @@ export function initReports({
     }
     const yMax = maxDollars > 0 ? Math.ceil(maxDollars * 1.15) : 10;
 
-    const svgWidth = 560;
+    const svgWidth = 720;
     const svgHeight = 250;
     const padLeft = 48;
     const padRight = 14;
@@ -175,7 +189,7 @@ export function initReports({
 
     const groupWidth = plotWidth / CHART_HOURS.length;
     const barCount = Math.max(1, seriesMeta.length);
-    const barGap = 1.5;
+    const barGap = 1;
     const innerGroupWidth = Math.max(8, groupWidth - 10);
     const barWidth = Math.max(3, (innerGroupWidth - barGap * (barCount - 1)) / barCount);
 
@@ -185,7 +199,7 @@ export function initReports({
     CHART_HOURS.forEach((hour, hIdx) => {
       const groupStartX = padLeft + hIdx * groupWidth + (groupWidth - innerGroupWidth) / 2;
 
-      // Render grey bars first, then blue current-day bar so it stands out cleanly
+      // Render previous-day bars first, then the selected-day bar on top
       const orderedMeta = [
         ...seriesMeta.map((m, idx) => ({ ...m, slotIdx: idx })).filter((m) => !m.isCurrent),
         ...seriesMeta.map((m, idx) => ({ ...m, slotIdx: idx })).filter((m) => m.isCurrent),
