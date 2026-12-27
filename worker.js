@@ -134,7 +134,7 @@ async function buildHourlySalesComparison(env, eventDateFilter) {
        AND TRIM(event_date) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
        AND TRIM(event_date) < ?
      ORDER BY TRIM(event_date) DESC
-     LIMIT 3`
+     LIMIT 5`
   )
     .bind(currentDate)
     .all();

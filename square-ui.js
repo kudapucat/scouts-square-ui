@@ -582,10 +582,6 @@ function initTabs() {
 
   function activateTab(selectedTab) {
     const targetId = selectedTab.dataset.tabTarget;
-    if (targetId !== "panelExpenses" && hasExpenseCartItems()) {
-      expensesApi?.resetExpenseState?.();
-      renderOrder();
-    }
     for (const tab of tabs) {
       const isSelected = tab === selectedTab;
       tab.setAttribute("aria-selected", String(isSelected));
@@ -595,9 +591,25 @@ function initTabs() {
       panel.hidden = panel.id !== targetId;
     }
     reportsApi?.onTabActivated?.(targetId);
-    if (targetId === "panelExpenses") {
-      expensesApi?.syncExpenseDateFromDatabase?.(true);
-    }
+	
+	switch (targetId) 
+	{
+		case "panelSales":
+			currentOrderEl.hidden = false;
+			if (hasExpenseCartItems())
+			{
+				expensesApi?.resetExpenseState?.();
+				renderOrder();
+			}
+		  break;
+		case "panelExpenses":
+		  expensesApi?.syncExpenseDateFromDatabase?.(true);
+		  currentOrderEl.hidden = true;
+		  break;
+		case "panelReports":
+		  currentOrderEl.hidden = true;
+		  break;
+	}
   }
 
   for (const tab of tabs) {

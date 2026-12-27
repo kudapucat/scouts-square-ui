@@ -37,10 +37,7 @@ export function initReports({
     unlockExpensePinBtn,
     currentOrderEl,
   } = els;
-
-  if (currentOrderEl) {
-    currentOrderEl.hidden = true;
-  }
+ 
 
   const unlockedPanels = new Set();
   let pinBuffer = "";
