@@ -28,7 +28,7 @@ let historyOrders = [];
 let historyIndex = -1;
 let isOldOrderMode = false;
 
-let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn;
+let foodGrid, drinksGrid, orderList, orderTotal, clearBtn, tapCardBtn, currentOrderEl;
 let prevOrderBtn, nextOrderBtn, exitHistoryBtn;
 let cashGrid, tenderedSummary, tenderCashBtn, statusMsg;
 let donationModal, keypadDisplay, keypadGrid, donationError, cancelDonationBtn, addDonationBtn;
@@ -601,15 +601,15 @@ function initTabs() {
 				expensesApi?.resetExpenseState?.();
 				renderOrder();
 			}
-		  break;
+			break;
 		case "panelExpenses":
-		  expensesApi?.syncExpenseDateFromDatabase?.(true);
-		  currentOrderEl.hidden = true;
-		  break;
+			expensesApi?.syncExpenseDateFromDatabase?.(true);
+			currentOrderEl.hidden = true;
+			break;
 		case "panelReports":
-		  currentOrderEl.hidden = true;
-		  break;
-	}
+			if (currentOrderEl) currentOrderEl.hidden = true;
+			break;
+    }
   }
 
   for (const tab of tabs) {
@@ -632,6 +632,7 @@ document.addEventListener("DOMContentLoaded", () => {
   orderTotal            = document.getElementById("orderTotal");
   clearBtn              = document.getElementById("clearBtn");
   tapCardBtn            = document.getElementById("tapCardBtn");
+  currentOrderEl        = document.querySelector(".order-panel");
   prevOrderBtn          = document.getElementById("prevOrderBtn");
   nextOrderBtn          = document.getElementById("nextOrderBtn");
   exitHistoryBtn        = document.getElementById("exitHistoryBtn");
@@ -829,6 +830,16 @@ document.addEventListener("DOMContentLoaded", () => {
   expensesApi.renderExpenseKeypadDisplay();
   expensesApi.syncExpenseDateFromDatabase(true);
   renderOrder();
+
+  const requestedView = new URLSearchParams(window.location.search).get("view");
+  if (requestedView === "reports") {
+    const reportsTab = document.querySelector('[role="tab"][data-tab-target="panelReports"]');
+    if (reportsTab) {
+      reportsApi?.unlockPanel?.("panelReports");
+      activateTab(reportsTab);
+    }
+  }
+
   handleSquareCallback({
     onApproved: (callbackData) => {
       const pending = window.SquareDB?.getPendingCardTransaction?.();
