@@ -592,6 +592,7 @@ function initTabs() {
     }
     reportsApi?.onTabActivated?.(targetId);
 	
+	currentOrderEl = document.getElementById("currentOrderEl");
 	switch (targetId) 
 	{
 		case "panelSales":
