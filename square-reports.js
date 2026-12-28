@@ -363,4 +363,3 @@ export function initReports({
     unlockPanel,
   };
 }
-```[cite: 28]
