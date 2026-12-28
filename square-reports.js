@@ -3,7 +3,8 @@ const PIN_LENGTH = 4;
 const PROTECTED_PANELS = new Set(["panelExpenses", "panelReports"]);
 const CHART_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 const CURRENT_DAY_COLOR = "#2563eb";
-const PREV_DAY_COLORS = ["#9ca3af", "#cbd5e1", "#e5e7eb", "#d1d5db", "#f3f4f6"];
+const PREV_DAY_COLOR = "#9ca3af";
+const PREV_DAY_COLORS = Array(MAX_PREV_DAYS).fill(PREV_DAY_COLOR);
 const MAX_PREV_DAYS = 5;
 
 function formatHourLabel(hour) {
