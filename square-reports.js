@@ -6,6 +6,7 @@ const CURRENT_DAY_COLOR = "#2563eb";
 const MAX_PREV_DAYS = 5;
 const PREV_DAY_COLOR = "#9ca3af";
 const PREV_DAY_COLORS = Array(MAX_PREV_DAYS).fill(PREV_DAY_COLOR);
+const Y_STEP_DOLLARS = 100;
 
 function formatHourLabel(hour) {
   if (hour === 12) return "12pm";
@@ -38,7 +39,6 @@ export function initReports({
     unlockExpensePinBtn,
     currentOrderEl,
   } = els;
- 
 
   const unlockedPanels = new Set();
   let pinBuffer = "";
@@ -147,7 +147,7 @@ export function initReports({
       ...previousDates.map((d, idx) => ({
         date: d,
         label: formatShortDate(d),
-        color: PREV_DAY_COLORS[idx] || "#e5e7eb",
+        color: PREV_DAY_COLORS[idx] || PREV_DAY_COLOR,
         isCurrent: false,
       })),
     ];
@@ -162,7 +162,6 @@ export function initReports({
         }
       }
     }
-    const yMax = maxDollars > 0 ? Math.ceil(maxDollars * 1.15) : 10;
 
     const svgWidth = 720;
     const svgHeight = 250;
@@ -173,20 +172,22 @@ export function initReports({
     const plotWidth = svgWidth - padLeft - padRight;
     const plotHeight = svgHeight - padTop - padBottom;
 
-    const Y_STEP_DOLLARS = 100;
-	const yMax = maxDollars > 0 ? Math.ceil(maxDollars / Y_STEP_DOLLARS) * Y_STEP_DOLLARS : Y_STEP_DOLLARS;
-	const yTicks = yMax / Y_STEP_DOLLARS;
+    const yMax =
+      maxDollars > 0
+        ? Math.ceil(maxDollars / Y_STEP_DOLLARS) * Y_STEP_DOLLARS
+        : Y_STEP_DOLLARS;
+    const yTicks = yMax / Y_STEP_DOLLARS;
 
-	let gridLinesSvg = "";
-	for (let i = 0; i <= yTicks; i++) {
-	  const tickVal = i * Y_STEP_DOLLARS;
-	  const ratio = 1 - tickVal / yMax;
-	  const y = padTop + ratio * plotHeight;
-	  gridLinesSvg += `
-		<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
-		<text x="${(padLeft - 6).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">$${tickVal}</text>
-	  `;
-	}
+    let gridLinesSvg = "";
+    for (let i = 0; i <= yTicks; i++) {
+      const tickVal = i * Y_STEP_DOLLARS;
+      const ratio = 1 - tickVal / yMax;
+      const y = padTop + ratio * plotHeight;
+      gridLinesSvg += `
+        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
+        <text x="${(padLeft - 6).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">$${tickVal}</text>
+      `;
+    }
 
     const groupWidth = plotWidth / CHART_HOURS.length;
     const barCount = Math.max(1, seriesMeta.length);
@@ -313,6 +314,10 @@ export function initReports({
     }
   }
 
+  function unlockPanel(panelId) {
+    if (panelId) unlockedPanels.add(panelId);
+  }
+
   expensePinKeypadGrid.addEventListener("click", (e) => {
     const btn = e.target.closest(".key-btn");
     if (!btn) return;
@@ -355,5 +360,7 @@ export function initReports({
   return {
     handleTabSelectionAttempt,
     onTabActivated,
+    unlockPanel,
   };
 }
+```[cite: 28]
