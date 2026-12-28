@@ -173,17 +173,20 @@ export function initReports({
     const plotWidth = svgWidth - padLeft - padRight;
     const plotHeight = svgHeight - padTop - padBottom;
 
-    const yTicks = 4;
-    let gridLinesSvg = "";
-    for (let i = 0; i <= yTicks; i++) {
-      const ratio = i / yTicks;
-      const tickVal = yMax * (1 - ratio);
-      const y = padTop + ratio * plotHeight;
-      gridLinesSvg += `
-        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
-        <text x="${(padLeft - 6).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">$${Math.round(tickVal)}</text>
-      `;
-    }
+    const Y_STEP_DOLLARS = 100;
+	const yMax = maxDollars > 0 ? Math.ceil(maxDollars / Y_STEP_DOLLARS) * Y_STEP_DOLLARS : Y_STEP_DOLLARS;
+	const yTicks = yMax / Y_STEP_DOLLARS;
+
+	let gridLinesSvg = "";
+	for (let i = 0; i <= yTicks; i++) {
+	  const tickVal = i * Y_STEP_DOLLARS;
+	  const ratio = 1 - tickVal / yMax;
+	  const y = padTop + ratio * plotHeight;
+	  gridLinesSvg += `
+		<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
+		<text x="${(padLeft - 6).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">$${tickVal}</text>
+	  `;
+	}
 
     const groupWidth = plotWidth / CHART_HOURS.length;
     const barCount = Math.max(1, seriesMeta.length);

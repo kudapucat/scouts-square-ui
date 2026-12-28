@@ -529,3 +529,12 @@ button:disabled {
 .order-panel[hidden] {
   display: none;
 }
+
+.layout:has(> .order-panel[hidden]) {
+  grid-template-columns: 1fr;
+}
+
+/* Extra safety if the right column is ever hidden while #panelReports is visible */
+.layout:has(#panelReports:not([hidden])) > .left-column {
+  grid-column: 1 / -1;
+}
